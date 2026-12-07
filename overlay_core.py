@@ -54,6 +54,7 @@ DEFAULT_CONFIG = {
     "zoom": 1.0,
     "hide_chrome": True,
     "hide_badges": False,
+    "highlight_mentions": True,
     "text_shadow": True,
     "exclude_from_capture": True,
     "start_locked": False,

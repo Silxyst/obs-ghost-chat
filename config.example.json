@@ -12,6 +12,7 @@
   "zoom": 1.0,
   "hide_chrome": true,
   "hide_badges": false,
+  "highlight_mentions": true,
   "text_shadow": true,
   "exclude_from_capture": true,
   "start_locked": false,

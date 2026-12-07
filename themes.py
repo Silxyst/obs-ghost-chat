@@ -1,4 +1,6 @@
-"""Built-in visual themes and CSS injection generator for OBS Ghost Chat."""
+"""Built-in visual themes, MutationObserver CSS lock, mention highlight, and auto-scroll."""
+
+import json
 
 THEMES = {
     "Ghost Glass": {
@@ -37,7 +39,7 @@ THEMES = {
 
 
 def build_injected_css(cfg: dict, interactive: bool = False) -> str:
-    """Generate the JS snippet that injects custom theme CSS into the chat page."""
+    """Generate JS that injects theme CSS and keeps it alive via MutationObserver."""
     theme_name = cfg.get("theme", "Ghost Glass")
     theme = THEMES.get(theme_name, THEMES["Ghost Glass"])
 
@@ -50,6 +52,8 @@ def build_injected_css(cfg: dict, interactive: bool = False) -> str:
     hide_chrome = cfg.get("hide_chrome", True) and not interactive
     hide_badges = cfg.get("hide_badges", False)
     text_shadow = cfg.get("text_shadow", True)
+    highlight_mentions = cfg.get("highlight_mentions", True)
+    channel = (cfg.get("channel") or "").strip().lstrip("@").lower()
 
     chrome_rules = ""
     if hide_chrome:
@@ -116,6 +120,12 @@ def build_injected_css(cfg: dict, interactive: bool = False) -> str:
         .chat-line__message {{
             font-weight: {font_weight} !important;
         }}
+        .obs-ghost-mention {{
+            background: rgba(245, 158, 11, 0.18) !important;
+            border-left: 3px solid #f59e0b !important;
+            padding-left: 6px !important;
+            border-radius: 4px !important;
+        }}
         ::-webkit-scrollbar {{ display: none !important; }}
         {chrome_rules}
         {badge_rules}
@@ -123,15 +133,82 @@ def build_injected_css(cfg: dict, interactive: bool = False) -> str:
         {compact_rules}
     """
 
+    css_json = json.dumps(css)
+    channel_json = json.dumps(channel)
+    hl_flag = "true" if (highlight_mentions and channel) else "false"
+
     return f"""
     (function() {{
-        const id = 'obs-ghost-chat-css';
-        let style = document.getElementById(id);
-        if (!style) {{
-            style = document.createElement('style');
-            style.id = id;
-            (document.head || document.documentElement).appendChild(style);
+        const STYLE_ID = 'obs-ghost-chat-css';
+        const CSS_TEXT = {css_json};
+        const CHANNEL = {channel_json};
+        const HIGHLIGHT = {hl_flag};
+
+        function ensureStyle() {{
+            const target = document.head || document.documentElement;
+            if (!target) return;
+            let style = document.getElementById(STYLE_ID);
+            if (!style) {{
+                style = document.createElement('style');
+                style.id = STYLE_ID;
+                target.appendChild(style);
+            }}
+            if (style.textContent !== CSS_TEXT) {{
+                style.textContent = CSS_TEXT;
+            }}
         }}
-        style.textContent = `{css}`;
+
+        function scanMentions(root) {{
+            if (!HIGHLIGHT || !CHANNEL || !root || !root.querySelectorAll) return;
+            const needle = '@' + CHANNEL;
+            const msgs = root.querySelectorAll(
+                '.chat-line__message, yt-live-chat-text-message-renderer'
+            );
+            for (const el of msgs) {{
+                if (el.dataset.obsGhostChecked) continue;
+                el.dataset.obsGhostChecked = '1';
+                if ((el.textContent || '').toLowerCase().includes(needle)) {{
+                    el.classList.add('obs-ghost-mention');
+                }}
+            }}
+        }}
+
+        ensureStyle();
+        scanMentions(document);
+
+        if (!window.__obsGhostObserver) {{
+            const observer = new MutationObserver((mutations) => {{
+                ensureStyle();
+                for (const m of mutations) {{
+                    for (const node of m.addedNodes) {{
+                        if (node.nodeType === 1) scanMentions(node);
+                    }}
+                }}
+            }});
+            observer.observe(document.documentElement, {{
+                childList: true,
+                subtree: true
+            }});
+            window.__obsGhostObserver = observer;
+        }}
     }})();
+    """
+
+
+def build_scroll_bottom_js() -> str:
+    """Snap chat scroll back to the latest messages after Interactive mode."""
+    return """
+    (function() {
+        const resumeBtn = document.querySelector(
+            '[data-a-target="chat-paused-footer"], button[aria-label*="scroll"], .chat-paused-footer button'
+        );
+        if (resumeBtn) resumeBtn.click();
+
+        const scrollers = document.querySelectorAll(
+            '.chat-scrollable-area__message-container, .simplebar-content-wrapper, #item-scroller, yt-live-chat-item-list-renderer'
+        );
+        for (const el of scrollers) {
+            el.scrollTop = el.scrollHeight;
+        }
+    })();
     """

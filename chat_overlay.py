@@ -5,6 +5,7 @@ import sys
 
 from PySide6.QtCore import QPoint, QRect, Qt, QTimer, QUrl
 from PySide6.QtGui import QAction, QColor, QIcon, QPainter, QPixmap
+from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import (
@@ -36,7 +37,9 @@ from overlay_core import (
     user32,
 )
 from settings_ui import SettingsDialog
-from themes import build_injected_css
+from themes import build_injected_css, build_scroll_bottom_js
+
+INSTANCE_SERVER_NAME = "OBSGhostChatSingleInstance"
 
 
 class ChatOverlay(QMainWindow):
@@ -287,6 +290,7 @@ class ChatOverlay(QMainWindow):
             self.bottom_bar.hide()
             set_click_through(hwnd, True)
             self._save_geometry()
+            self.web_page.runJavaScript(build_scroll_bottom_js())
             self._show_osd("🔒 TRAVADO — Cliques passam para o jogo")
         else:
             set_click_through(hwnd, False)
@@ -307,8 +311,18 @@ class ChatOverlay(QMainWindow):
             self._show_osd("⌨️ MODO INTERATIVO — Pode rolar/digitar")
         else:
             set_click_through(hwnd, True)
+            self.web_page.runJavaScript(build_scroll_bottom_js())
             self._show_osd("🔒 TRAVADO — Cliques no jogo")
         self._inject_css()
+
+    def reveal_from_second_instance(self):
+        """Bring the existing overlay into view if launched a second time."""
+        self.hidden_by_user = False
+        self.show()
+        self.raise_()
+        if self.locked:
+            self.toggle_lock()
+        self._show_osd("⚡ Já está aberto")
 
     def toggle_visibility(self):
         self.hidden_by_user = not self.hidden_by_user
@@ -366,8 +380,29 @@ def main():
     app = QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(False)
 
+    # Single-instance check
+    probe = QLocalSocket()
+    probe.connectToServer(INSTANCE_SERVER_NAME)
+    if probe.waitForConnected(250):
+        probe.write(b"SHOW")
+        probe.waitForBytesWritten(250)
+        probe.disconnectFromServer()
+        sys.exit(0)
+
+    QLocalServer.removeServer(INSTANCE_SERVER_NAME)
+    server = QLocalServer()
+    server.listen(INSTANCE_SERVER_NAME)
+
     overlay = ChatOverlay()
     overlay.show()
+
+    def on_new_connection():
+        conn = server.nextPendingConnection()
+        if conn:
+            conn.close()
+        overlay.reveal_from_second_instance()
+
+    server.newConnection.connect(on_new_connection)
 
     hotkey_filter = HotkeyFilter(
         overlay.toggle_lock,

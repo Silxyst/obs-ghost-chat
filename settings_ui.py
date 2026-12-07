@@ -220,6 +220,11 @@ class SettingsDialog(QDialog):
         self.hide_badges_cb.stateChanged.connect(self._emit_live_preview)
         form.addRow(self.hide_badges_cb)
 
+        self.mentions_cb = QCheckBox("Destacar mensagens com @seu_canal")
+        self.mentions_cb.setChecked(self.cfg.get("highlight_mentions", True))
+        self.mentions_cb.stateChanged.connect(self._emit_live_preview)
+        form.addRow(self.mentions_cb)
+
         self.shadow_cb = QCheckBox("Sombra forte nas letras")
         self.shadow_cb.setChecked(self.cfg.get("text_shadow", True))
         self.shadow_cb.stateChanged.connect(self._emit_live_preview)
@@ -333,6 +338,7 @@ class SettingsDialog(QDialog):
         self.cfg["zoom"] = self.zoom_slider.value() / 100.0
         self.cfg["hide_chrome"] = self.hide_chrome_cb.isChecked()
         self.cfg["hide_badges"] = self.hide_badges_cb.isChecked()
+        self.cfg["highlight_mentions"] = self.mentions_cb.isChecked()
         self.cfg["text_shadow"] = self.shadow_cb.isChecked()
         self.cfg["hotkey_lock"] = self.hk_lock_cb.currentText()
         self.cfg["hotkey_hide"] = self.hk_hide_cb.currentText()
