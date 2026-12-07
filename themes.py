@@ -159,16 +159,19 @@ def build_injected_css(cfg: dict, interactive: bool = False) -> str:
         }}
 
         function scanMentions(root) {{
-            if (!HIGHLIGHT || !CHANNEL || !root || !root.querySelectorAll) return;
-            const needle = '@' + CHANNEL;
+            if (!root || !root.querySelectorAll) return;
+            const targetKey = (HIGHLIGHT && CHANNEL) ? CHANNEL : '';
+            const needle = targetKey ? ('@' + targetKey) : '';
             const msgs = root.querySelectorAll(
                 '.chat-line__message, yt-live-chat-text-message-renderer'
             );
             for (const el of msgs) {{
-                if (el.dataset.obsGhostChecked) continue;
-                el.dataset.obsGhostChecked = '1';
-                if ((el.textContent || '').toLowerCase().includes(needle)) {{
+                if (el.dataset.obsGhostKey === targetKey) continue;
+                el.dataset.obsGhostKey = targetKey;
+                if (needle && (el.textContent || '').toLowerCase().includes(needle)) {{
                     el.classList.add('obs-ghost-mention');
+                }} else {{
+                    el.classList.remove('obs-ghost-mention');
                 }}
             }}
         }}

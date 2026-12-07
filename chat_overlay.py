@@ -224,15 +224,17 @@ class ChatOverlay(QMainWindow):
     def _register_hotkeys(self):
         for hk_id in (HOTKEY_LOCK_ID, HOTKEY_HIDE_ID, HOTKEY_INTERACT_ID):
             user32.UnregisterHotKey(None, hk_id)
-        user32.RegisterHotKey(
-            None, HOTKEY_LOCK_ID, 0, HOTKEY_MAP.get(self.cfg.get("hotkey_lock", "F8"), 0x77)
-        )
-        user32.RegisterHotKey(
-            None, HOTKEY_HIDE_ID, 0, HOTKEY_MAP.get(self.cfg.get("hotkey_hide", "F9"), 0x78)
-        )
-        user32.RegisterHotKey(
-            None, HOTKEY_INTERACT_ID, 0, HOTKEY_MAP.get(self.cfg.get("hotkey_interact", "F10"), 0x79)
-        )
+        used = set()
+        bindings = [
+            (HOTKEY_LOCK_ID, self.cfg.get("hotkey_lock", "F8"), 0x77),
+            (HOTKEY_HIDE_ID, self.cfg.get("hotkey_hide", "F9"), 0x78),
+            (HOTKEY_INTERACT_ID, self.cfg.get("hotkey_interact", "F10"), 0x79),
+        ]
+        for hk_id, key_name, fallback in bindings:
+            vk = HOTKEY_MAP.get(key_name, fallback)
+            if vk not in used:
+                used.add(vk)
+                user32.RegisterHotKey(None, hk_id, 0, vk)
 
     def _show_osd(self, text: str):
         if not self.cfg.get("show_osd", True):
@@ -272,7 +274,10 @@ class ChatOverlay(QMainWindow):
         else:
             self._inject_css()
 
-        set_capture_exclusion(int(self.winId()), excl)
+        hwnd = int(self.winId())
+        set_capture_exclusion(hwnd, excl)
+        if self.locked and not self.interactive:
+            set_click_through(hwnd, True)
 
     def _apply_preview(self, preview_cfg: dict):
         self.cfg = dict(preview_cfg)
@@ -330,6 +335,10 @@ class ChatOverlay(QMainWindow):
             self.hide()
         else:
             self.show()
+            hwnd = int(self.winId())
+            set_capture_exclusion(hwnd, self.cfg.get("exclude_from_capture", True))
+            if self.locked and not self.interactive:
+                set_click_through(hwnd, True)
             self._show_osd("👁️ OVERLAY VISÍVEL")
 
     def open_settings(self):
@@ -373,6 +382,8 @@ class ChatOverlay(QMainWindow):
         self._save_geometry()
         for hk_id in (HOTKEY_LOCK_ID, HOTKEY_HIDE_ID, HOTKEY_INTERACT_ID):
             user32.UnregisterHotKey(None, hk_id)
+        self.web.setPage(None)
+        self.web_page.deleteLater()
         QApplication.quit()
 
 

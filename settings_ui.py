@@ -115,7 +115,7 @@ class SettingsDialog(QDialog):
         btn_row = QHBoxLayout()
         btn_row.addStretch()
         btn_cancel = QPushButton("Cancelar")
-        btn_cancel.clicked.connect(self._cancel)
+        btn_cancel.clicked.connect(self.reject)
         btn_save = QPushButton("Salvar e Aplicar")
         btn_save.setObjectName("primary")
         btn_save.clicked.connect(self.accept)
@@ -123,6 +123,7 @@ class SettingsDialog(QDialog):
         btn_row.addWidget(btn_save)
         root.addLayout(btn_row)
 
+        self.rejected.connect(self._restore_original)
         self._on_platform_change(self.platform_cb.currentText())
 
     def _build_chat_tab(self) -> QWidget:
@@ -323,10 +324,9 @@ class SettingsDialog(QDialog):
             x, y = screen.right() - w - margin, screen.bottom() - h - margin
         parent.move(x, y)
 
-    def _cancel(self):
+    def _restore_original(self):
         if self.preview_callback:
             self.preview_callback(self.original_cfg)
-        self.reject()
 
     def get_config(self) -> dict:
         self.cfg["platform"] = self.platform_cb.currentText()

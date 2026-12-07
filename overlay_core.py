@@ -96,6 +96,8 @@ def build_chat_url(cfg: dict) -> str:
             vid = channel.split("v=")[-1].split("&")[0]
         elif "youtu.be/" in channel:
             vid = channel.split("youtu.be/")[-1].split("?")[0]
+        elif "/live/" in channel:
+            vid = channel.split("/live/")[-1].split("?")[0].split("/")[0]
         return f"https://www.youtube.com/live_chat?is_popout=1&v={vid}"
     if platform == "Kick":
         ch = channel.lstrip("@").split("/")[-1]
