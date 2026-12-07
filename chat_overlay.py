@@ -1,0 +1,383 @@
+"""OBS Ghost Chat — Click-through, capture-invisible in-game chat overlay."""
+
+import os
+import sys
+
+from PySide6.QtCore import QPoint, QRect, Qt, QTimer, QUrl
+from PySide6.QtGui import QAction, QColor, QIcon, QPainter, QPixmap
+from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile
+from PySide6.QtWebEngineWidgets import QWebEngineView
+from PySide6.QtWidgets import (
+    QApplication,
+    QDialog,
+    QHBoxLayout,
+    QLabel,
+    QMainWindow,
+    QMenu,
+    QPushButton,
+    QSizeGrip,
+    QSystemTrayIcon,
+    QVBoxLayout,
+    QWidget,
+)
+
+from overlay_core import (
+    HOTKEY_HIDE_ID,
+    HOTKEY_INTERACT_ID,
+    HOTKEY_LOCK_ID,
+    HOTKEY_MAP,
+    PROFILE_DIR,
+    HotkeyFilter,
+    build_chat_url,
+    load_config,
+    save_config,
+    set_capture_exclusion,
+    set_click_through,
+    user32,
+)
+from settings_ui import SettingsDialog
+from themes import build_injected_css
+
+
+class ChatOverlay(QMainWindow):
+    """Main frameless always-on-top chat overlay window."""
+
+    def __init__(self):
+        super().__init__()
+        self.cfg = load_config()
+        self.locked = False
+        self.interactive = False
+        self.hidden_by_user = False
+        self._drag_pos: QPoint | None = None
+
+        self.setWindowTitle("OBS Ghost Chat")
+        self.setWindowFlags(
+            Qt.WindowStaysOnTopHint | Qt.FramelessWindowHint | Qt.Tool
+        )
+        self.setAttribute(Qt.WA_TranslucentBackground, True)
+        self.setGeometry(
+            self.cfg["x"],
+            self.cfg["y"],
+            self.cfg["width"],
+            self.cfg["height"],
+        )
+
+        self.container = QWidget(self)
+        self.setCentralWidget(self.container)
+        self.main_layout = QVBoxLayout(self.container)
+        self.main_layout.setContentsMargins(0, 0, 0, 0)
+        self.main_layout.setSpacing(0)
+
+        # Top control bar (visible when unlocked)
+        self.top_bar = QWidget()
+        self.top_bar.setFixedHeight(32)
+        self.top_bar.setStyleSheet(
+            "background-color: rgba(15, 17, 23, 240); border-top-left-radius: 8px; "
+            "border-top-right-radius: 8px; border-bottom: 1px solid #262b36;"
+        )
+        bar = QHBoxLayout(self.top_bar)
+        bar.setContentsMargins(10, 2, 6, 2)
+        bar.setSpacing(6)
+
+        self.title_lbl = QLabel()
+        self.title_lbl.setStyleSheet("color: #e6edf3; font-size: 11px; font-weight: bold;")
+        bar.addWidget(self.title_lbl)
+
+        self.obs_badge = QLabel("OBS: INVISÍVEL")
+        self.obs_badge.setStyleSheet(
+            "color: #3fb950; background: rgba(63, 185, 80, 0.15); "
+            "border: 1px solid rgba(63, 185, 80, 0.4); border-radius: 4px; "
+            "padding: 1px 5px; font-size: 10px; font-weight: bold;"
+        )
+        bar.addWidget(self.obs_badge)
+        bar.addStretch()
+
+        self.btn_reload = QPushButton("↻")
+        self.btn_reload.setToolTip("Recarregar Chat")
+        self.btn_reload.setFixedSize(24, 22)
+        self.btn_reload.setStyleSheet(
+            "QPushButton { background: #21262d; color: #e6edf3; border: 1px solid #30363d; border-radius: 4px; }"
+            "QPushButton:hover { background: #30363d; }"
+        )
+        self.btn_reload.clicked.connect(lambda: self.web.reload())
+        bar.addWidget(self.btn_reload)
+
+        self.btn_cfg = QPushButton("Config")
+        self.btn_cfg.setFixedSize(54, 22)
+        self.btn_cfg.setStyleSheet(
+            "QPushButton { background: #21262d; color: #e6edf3; border: 1px solid #30363d; border-radius: 4px; font-size: 11px; }"
+            "QPushButton:hover { background: #30363d; }"
+        )
+        self.btn_cfg.clicked.connect(self.open_settings)
+        bar.addWidget(self.btn_cfg)
+
+        self.btn_lock = QPushButton("Travar")
+        self.btn_lock.setFixedSize(54, 22)
+        self.btn_lock.setStyleSheet(
+            "QPushButton { background: #1f6feb; color: #fff; border: none; border-radius: 4px; font-size: 11px; font-weight: bold; }"
+            "QPushButton:hover { background: #388bfd; }"
+        )
+        self.btn_lock.clicked.connect(self.toggle_lock)
+        bar.addWidget(self.btn_lock)
+
+        self.main_layout.addWidget(self.top_bar)
+
+        # Floating OSD toast pill
+        self.osd_label = QLabel(self.container)
+        self.osd_label.setAlignment(Qt.AlignCenter)
+        self.osd_label.setStyleSheet(
+            "background: rgba(15, 17, 23, 235); color: #ffffff; "
+            "border: 1px solid #388bfd; border-radius: 12px; "
+            "padding: 5px 14px; font-size: 11px; font-weight: bold;"
+        )
+        self.osd_label.hide()
+        self._osd_timer = QTimer(self)
+        self._osd_timer.setSingleShot(True)
+        self._osd_timer.timeout.connect(self.osd_label.hide)
+
+        # Persistent WebEngine profile
+        os.makedirs(PROFILE_DIR, exist_ok=True)
+        self.profile = QWebEngineProfile("OBSGhostChat", self)
+        self.profile.setPersistentStoragePath(PROFILE_DIR)
+        self.profile.setCachePath(os.path.join(PROFILE_DIR, "cache"))
+
+        self.web = QWebEngineView()
+        self.web_page = QWebEnginePage(self.profile, self.web)
+        self.web.setPage(self.web_page)
+        self.web_page.setBackgroundColor(QColor(0, 0, 0, 0))
+        self.web.loadFinished.connect(self._on_load_finished)
+        self.main_layout.addWidget(self.web)
+
+        # Bottom resize bar (visible when unlocked)
+        self.bottom_bar = QWidget()
+        self.bottom_bar.setFixedHeight(16)
+        self.bottom_bar.setStyleSheet(
+            "background-color: rgba(15, 17, 23, 215); "
+            "border-bottom-left-radius: 8px; border-bottom-right-radius: 8px;"
+        )
+        bot = QHBoxLayout(self.bottom_bar)
+        bot.setContentsMargins(8, 0, 2, 0)
+        hint = QLabel("Arraste a barra acima para mover • Redimensione aqui ↘")
+        hint.setStyleSheet("color: #8b949e; font-size: 9px;")
+        bot.addWidget(hint)
+        bot.addStretch()
+        self.grip = QSizeGrip(self.bottom_bar)
+        bot.addWidget(self.grip)
+        self.main_layout.addWidget(self.bottom_bar)
+
+        self.current_url = ""
+        self._css_timer = QTimer(self)
+        self._css_timer.setSingleShot(True)
+        self._css_timer.timeout.connect(self._inject_css)
+
+        self.apply_config(reload_url=True)
+        self._setup_tray()
+        self._register_hotkeys()
+
+        if self.cfg.get("start_locked", False):
+            QTimer.singleShot(300, self.toggle_lock)
+
+    def _create_tray_icon(self) -> QIcon:
+        pm = QPixmap(32, 32)
+        pm.fill(Qt.transparent)
+        p = QPainter(pm)
+        p.setRenderHint(QPainter.Antialiasing)
+        p.setBrush(QColor("#1f6feb"))
+        p.setPen(Qt.NoPen)
+        p.drawRoundedRect(2, 2, 28, 28, 7, 7)
+        p.setPen(QColor("#ffffff"))
+        p.drawText(QRect(0, 0, 32, 32), Qt.AlignCenter, "OBS")
+        p.end()
+        return QIcon(pm)
+
+    def _setup_tray(self):
+        self.tray = QSystemTrayIcon(self._create_tray_icon(), self)
+        self.tray.setToolTip("OBS Ghost Chat")
+        menu = QMenu()
+        act_toggle = QAction("Travar / Destravar", self)
+        act_toggle.triggered.connect(self.toggle_lock)
+        act_interact = QAction("Modo Interativo (Digitar/Rolar)", self)
+        act_interact.triggered.connect(self.toggle_interactive)
+        act_hide = QAction("Mostrar / Esconder", self)
+        act_hide.triggered.connect(self.toggle_visibility)
+        act_cfg = QAction("Configurações", self)
+        act_cfg.triggered.connect(self.open_settings)
+        act_reload = QAction("Recarregar Chat", self)
+        act_reload.triggered.connect(lambda: self.web.reload())
+        act_quit = QAction("Sair", self)
+        act_quit.triggered.connect(self.close_app)
+
+        menu.addAction(act_toggle)
+        menu.addAction(act_interact)
+        menu.addAction(act_hide)
+        menu.addSeparator()
+        menu.addAction(act_cfg)
+        menu.addAction(act_reload)
+        menu.addSeparator()
+        menu.addAction(act_quit)
+        self.tray.setContextMenu(menu)
+        self.tray.show()
+
+    def _register_hotkeys(self):
+        for hk_id in (HOTKEY_LOCK_ID, HOTKEY_HIDE_ID, HOTKEY_INTERACT_ID):
+            user32.UnregisterHotKey(None, hk_id)
+        user32.RegisterHotKey(
+            None, HOTKEY_LOCK_ID, 0, HOTKEY_MAP.get(self.cfg.get("hotkey_lock", "F8"), 0x77)
+        )
+        user32.RegisterHotKey(
+            None, HOTKEY_HIDE_ID, 0, HOTKEY_MAP.get(self.cfg.get("hotkey_hide", "F9"), 0x78)
+        )
+        user32.RegisterHotKey(
+            None, HOTKEY_INTERACT_ID, 0, HOTKEY_MAP.get(self.cfg.get("hotkey_interact", "F10"), 0x79)
+        )
+
+    def _show_osd(self, text: str):
+        if not self.cfg.get("show_osd", True):
+            return
+        self.osd_label.setText(text)
+        self.osd_label.adjustSize()
+        x = max(8, (self.width() - self.osd_label.width()) // 2)
+        self.osd_label.move(x, 12)
+        self.osd_label.raise_()
+        self.osd_label.show()
+        self._osd_timer.start(1300)
+
+    def _inject_css(self):
+        self.web_page.runJavaScript(build_injected_css(self.cfg, self.interactive))
+
+    def _on_load_finished(self, ok: bool):
+        if ok:
+            self._inject_css()
+            self._css_timer.start(1500)
+
+    def apply_config(self, reload_url: bool = False):
+        self.setWindowOpacity(self.cfg.get("opacity", 0.95))
+        self.web.setZoomFactor(self.cfg.get("zoom", 1.0))
+
+        hk_lock = self.cfg.get("hotkey_lock", "F8")
+        hk_hide = self.cfg.get("hotkey_hide", "F9")
+        ch = self.cfg.get("channel", "sil_xyst")
+        self.title_lbl.setText(f"{ch}  •  {hk_lock}: Travar  •  {hk_hide}: Ocultar")
+
+        excl = self.cfg.get("exclude_from_capture", True)
+        self.obs_badge.setVisible(excl)
+
+        new_url = build_chat_url(self.cfg)
+        if reload_url or new_url != self.current_url:
+            self.current_url = new_url
+            self.web.setUrl(QUrl(new_url))
+        else:
+            self._inject_css()
+
+        set_capture_exclusion(int(self.winId()), excl)
+
+    def _apply_preview(self, preview_cfg: dict):
+        self.cfg = dict(preview_cfg)
+        self.setWindowOpacity(self.cfg.get("opacity", 0.95))
+        self.web.setZoomFactor(self.cfg.get("zoom", 1.0))
+        self._inject_css()
+
+    def toggle_lock(self):
+        self.locked = not self.locked
+        self.interactive = False
+        hwnd = int(self.winId())
+
+        if self.locked:
+            self.top_bar.hide()
+            self.bottom_bar.hide()
+            set_click_through(hwnd, True)
+            self._save_geometry()
+            self._show_osd("🔒 TRAVADO — Cliques passam para o jogo")
+        else:
+            set_click_through(hwnd, False)
+            self.top_bar.show()
+            self.bottom_bar.show()
+            self._show_osd("🔓 DESTRAVADO — Arraste ou configure")
+        self._inject_css()
+
+    def toggle_interactive(self):
+        """Temporarily allow clicking/typing in chat without showing window borders."""
+        if not self.locked:
+            self.toggle_lock()
+            return
+        self.interactive = not self.interactive
+        hwnd = int(self.winId())
+        if self.interactive:
+            set_click_through(hwnd, False)
+            self._show_osd("⌨️ MODO INTERATIVO — Pode rolar/digitar")
+        else:
+            set_click_through(hwnd, True)
+            self._show_osd("🔒 TRAVADO — Cliques no jogo")
+        self._inject_css()
+
+    def toggle_visibility(self):
+        self.hidden_by_user = not self.hidden_by_user
+        if self.hidden_by_user:
+            self.hide()
+        else:
+            self.show()
+            self._show_osd("👁️ OVERLAY VISÍVEL")
+
+    def open_settings(self):
+        was_locked = self.locked
+        if was_locked:
+            self.toggle_lock()
+        dlg = SettingsDialog(self, self.cfg, preview_callback=self._apply_preview)
+        if dlg.exec() == QDialog.Accepted:
+            self.cfg = dlg.get_config()
+            self._save_geometry()
+            save_config(self.cfg)
+            self._register_hotkeys()
+            self.apply_config(reload_url=False)
+        if was_locked:
+            self.toggle_lock()
+
+    def _save_geometry(self):
+        geo = self.geometry()
+        self.cfg["x"] = geo.x()
+        self.cfg["y"] = geo.y()
+        self.cfg["width"] = geo.width()
+        self.cfg["height"] = geo.height()
+        save_config(self.cfg)
+
+    def mousePressEvent(self, event):
+        if not self.locked and event.button() == Qt.LeftButton:
+            self._drag_pos = event.globalPosition().toPoint() - self.frameGeometry().topLeft()
+            event.accept()
+
+    def mouseMoveEvent(self, event):
+        if not self.locked and self._drag_pos is not None and event.buttons() & Qt.LeftButton:
+            self.move(event.globalPosition().toPoint() - self._drag_pos)
+            event.accept()
+
+    def mouseReleaseEvent(self, event):
+        if self._drag_pos is not None:
+            self._drag_pos = None
+            self._save_geometry()
+
+    def close_app(self):
+        self._save_geometry()
+        for hk_id in (HOTKEY_LOCK_ID, HOTKEY_HIDE_ID, HOTKEY_INTERACT_ID):
+            user32.UnregisterHotKey(None, hk_id)
+        QApplication.quit()
+
+
+def main():
+    app = QApplication(sys.argv)
+    app.setQuitOnLastWindowClosed(False)
+
+    overlay = ChatOverlay()
+    overlay.show()
+
+    hotkey_filter = HotkeyFilter(
+        overlay.toggle_lock,
+        overlay.toggle_visibility,
+        overlay.toggle_interactive,
+    )
+    app.installNativeEventFilter(hotkey_filter)
+
+    sys.exit(app.exec())
+
+
+if __name__ == "__main__":
+    main()

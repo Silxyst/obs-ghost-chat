@@ -1,0 +1,170 @@
+"""Core Win32, OBS profile detection, URL routing, and config persistence."""
+
+import ctypes
+import glob
+import json
+import os
+import re
+from ctypes import wintypes
+
+from PySide6.QtCore import QAbstractNativeEventFilter
+
+# Win32 API constants
+GWL_EXSTYLE = -20
+WS_EX_LAYERED = 0x00080000
+WS_EX_TRANSPARENT = 0x00000020
+WDA_NONE = 0x00000000
+WDA_EXCLUDEFROMCAPTURE = 0x00000011
+WM_HOTKEY = 0x0312
+
+HOTKEY_LOCK_ID = 1
+HOTKEY_HIDE_ID = 2
+HOTKEY_INTERACT_ID = 3
+
+HOTKEY_MAP = {
+    "F6": 0x75,
+    "F7": 0x76,
+    "F8": 0x77,
+    "F9": 0x78,
+    "F10": 0x79,
+    "F11": 0x7A,
+    "Insert": 0x2D,
+    "Home": 0x24,
+    "PageUp": 0x21,
+    "PageDown": 0x22,
+}
+
+user32 = ctypes.windll.user32
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+CONFIG_PATH = os.path.join(BASE_DIR, "config.json")
+PROFILE_DIR = os.path.join(BASE_DIR, "profile_data")
+
+DEFAULT_CONFIG = {
+    "platform": "Twitch",
+    "channel": "sil_xyst",
+    "custom_url": "",
+    "x": 24,
+    "y": 120,
+    "width": 370,
+    "height": 520,
+    "opacity": 0.95,
+    "theme": "Ghost Glass",
+    "bg_alpha": 45,
+    "zoom": 1.0,
+    "hide_chrome": True,
+    "hide_badges": False,
+    "text_shadow": True,
+    "exclude_from_capture": True,
+    "start_locked": False,
+    "show_osd": True,
+    "hotkey_lock": "F8",
+    "hotkey_hide": "F9",
+    "hotkey_interact": "F10",
+}
+
+
+def detect_obs_twitch_channel() -> str | None:
+    """Read the linked Twitch channel name from local OBS Studio profiles."""
+    appdata = os.environ.get("APPDATA", "")
+    pattern = os.path.join(appdata, "obs-studio", "basic", "profiles", "*", "basic.ini")
+    for path in glob.glob(pattern):
+        try:
+            with open(path, "r", encoding="utf-8", errors="ignore") as f:
+                content = f.read()
+            match = re.search(r"\[Twitch\]\s+Name=([^\r\n]+)", content)
+            if match:
+                return match.group(1).strip()
+        except OSError:
+            pass
+    return None
+
+
+def build_chat_url(cfg: dict) -> str:
+    """Build the popout chat URL for Twitch, YouTube, Kick, or a custom URL."""
+    platform = cfg.get("platform", "Twitch")
+    channel = cfg.get("channel", "").strip()
+    custom = cfg.get("custom_url", "").strip()
+
+    if platform == "Twitch":
+        ch = channel.lstrip("@").split("/")[-1] or "twitch"
+        return f"https://www.twitch.tv/popout/{ch}/chat?popout="
+    if platform == "YouTube":
+        vid = channel
+        if "v=" in channel:
+            vid = channel.split("v=")[-1].split("&")[0]
+        elif "youtu.be/" in channel:
+            vid = channel.split("youtu.be/")[-1].split("?")[0]
+        return f"https://www.youtube.com/live_chat?is_popout=1&v={vid}"
+    if platform == "Kick":
+        ch = channel.lstrip("@").split("/")[-1]
+        return f"https://kick.com/popout/{ch}/chat"
+    return custom or "https://www.twitch.tv/popout/twitch/chat?popout="
+
+
+def load_config() -> dict:
+    """Load config.json or initialize defaults with OBS auto-detection."""
+    cfg = dict(DEFAULT_CONFIG)
+    if os.path.exists(CONFIG_PATH):
+        try:
+            with open(CONFIG_PATH, "r", encoding="utf-8") as f:
+                cfg.update(json.load(f))
+        except (OSError, json.JSONDecodeError):
+            pass
+    else:
+        detected = detect_obs_twitch_channel()
+        if detected:
+            cfg["channel"] = detected
+    return cfg
+
+
+def save_config(cfg: dict) -> None:
+    """Persist configuration to config.json."""
+    try:
+        with open(CONFIG_PATH, "w", encoding="utf-8") as f:
+            json.dump(cfg, f, indent=2, ensure_ascii=False)
+    except OSError:
+        pass
+
+
+def set_click_through(hwnd: int, enabled: bool) -> None:
+    """Toggle WS_EX_TRANSPARENT on the Win32 window handle."""
+    ex_style = user32.GetWindowLongW(hwnd, GWL_EXSTYLE)
+    if enabled:
+        user32.SetWindowLongW(
+            hwnd, GWL_EXSTYLE, ex_style | WS_EX_LAYERED | WS_EX_TRANSPARENT
+        )
+    else:
+        user32.SetWindowLongW(hwnd, GWL_EXSTYLE, ex_style & ~WS_EX_TRANSPARENT)
+
+
+def set_capture_exclusion(hwnd: int, exclude: bool) -> None:
+    """Exclude or include the window from Windows/OBS screen capture."""
+    user32.SetWindowDisplayAffinity(
+        hwnd, WDA_EXCLUDEFROMCAPTURE if exclude else WDA_NONE
+    )
+
+
+class HotkeyFilter(QAbstractNativeEventFilter):
+    """Global Windows hotkey listener for Lock, Hide, and Interactive modes."""
+
+    def __init__(self, on_lock, on_hide, on_interact):
+        super().__init__()
+        self.on_lock = on_lock
+        self.on_hide = on_hide
+        self.on_interact = on_interact
+
+    def nativeEventFilter(self, event_type, message):
+        if event_type == b"windows_generic_MSG":
+            msg = wintypes.MSG.from_address(int(message))
+            if msg.message == WM_HOTKEY:
+                if msg.wParam == HOTKEY_LOCK_ID:
+                    self.on_lock()
+                    return True, 0
+                if msg.wParam == HOTKEY_HIDE_ID:
+                    self.on_hide()
+                    return True, 0
+                if msg.wParam == HOTKEY_INTERACT_ID:
+                    self.on_interact()
+                    return True, 0
+        return False, 0

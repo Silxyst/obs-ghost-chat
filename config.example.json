@@ -1,0 +1,22 @@
+{
+  "platform": "Twitch",
+  "channel": "your_channel",
+  "custom_url": "",
+  "x": 24,
+  "y": 120,
+  "width": 370,
+  "height": 520,
+  "opacity": 0.95,
+  "theme": "Ghost Glass",
+  "bg_alpha": 45,
+  "zoom": 1.0,
+  "hide_chrome": true,
+  "hide_badges": false,
+  "text_shadow": true,
+  "exclude_from_capture": true,
+  "start_locked": false,
+  "show_osd": true,
+  "hotkey_lock": "F8",
+  "hotkey_hide": "F9",
+  "hotkey_interact": "F10"
+}
