@@ -29,6 +29,7 @@ from overlay_core import (
     HOTKEY_MAP,
     PROFILE_DIR,
     HotkeyFilter,
+    bring_to_front,
     build_chat_url,
     load_config,
     save_config,
@@ -324,9 +325,11 @@ class ChatOverlay(QMainWindow):
         """Bring the existing overlay into view if launched a second time."""
         self.hidden_by_user = False
         self.show()
-        self.raise_()
         if self.locked:
             self.toggle_lock()
+        bring_to_front(int(self.winId()))
+        self.raise_()
+        self.activateWindow()
         self._show_osd("⚡ Já está aberto")
 
     def toggle_visibility(self):

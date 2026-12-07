@@ -148,6 +148,17 @@ def set_capture_exclusion(hwnd: int, exclude: bool) -> None:
     )
 
 
+def bring_to_front(hwnd: int) -> None:
+    """Force the overlay window back to the top of the Z-order."""
+    HWND_TOPMOST = -1
+    SWP_NOMOVE = 0x0002
+    SWP_NOSIZE = 0x0001
+    SWP_SHOWWINDOW = 0x0040
+    user32.SetWindowPos(
+        hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW
+    )
+
+
 class HotkeyFilter(QAbstractNativeEventFilter):
     """Global Windows hotkey listener for Lock, Hide, and Interactive modes."""
 
