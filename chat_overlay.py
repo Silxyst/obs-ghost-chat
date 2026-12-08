@@ -5,10 +5,23 @@ import os
 import sys
 import tempfile
 
+# Trim unused Chromium background workers & cap V8 heap before QtWebEngine initializes
+os.environ.setdefault(
+    "QTWEBENGINE_CHROMIUM_FLAGS",
+    " ".join([
+        "--js-flags=--max-old-space-size=192",
+        "--renderer-process-limit=1",
+        "--disable-background-networking",
+        "--disable-sync",
+        "--disable-extensions",
+        "--disable-features=MediaRouter,Translate,OptimizationHints",
+    ]),
+)
+
 from PySide6.QtCore import QByteArray, QDateTime, QPoint, QProcess, QRect, Qt, QTimer, QUrl
 from PySide6.QtGui import QAction, QColor, QIcon, QPainter, QPixmap
 from PySide6.QtNetwork import QLocalServer, QLocalSocket, QNetworkCookie
-from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile
+from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile, QWebEngineSettings
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import (
     QApplication,
@@ -171,14 +184,20 @@ class ChatOverlay(QMainWindow):
         self._osd_timer.setSingleShot(True)
         self._osd_timer.timeout.connect(self.osd_label.hide)
 
-        # Persistent WebEngine profile
+        # Persistent WebEngine profile (capped HTTP cache to prevent bloat)
         os.makedirs(PROFILE_DIR, exist_ok=True)
         self.profile = QWebEngineProfile("OBSGhostChat", self)
         self.profile.setPersistentStoragePath(PROFILE_DIR)
         self.profile.setCachePath(os.path.join(PROFILE_DIR, "cache"))
+        self.profile.setHttpCacheMaximumSize(25 * 1024 * 1024)
 
         self.web = QWebEngineView()
         self.web_page = OverlayWebPage(self.profile, self.web, self._open_popup_browser)
+        s = self.web_page.settings()
+        s.setAttribute(QWebEngineSettings.WebAttribute.WebGLEnabled, False)
+        s.setAttribute(QWebEngineSettings.WebAttribute.Accelerated2dCanvasEnabled, False)
+        s.setAttribute(QWebEngineSettings.WebAttribute.PluginsEnabled, False)
+        s.setAttribute(QWebEngineSettings.WebAttribute.TouchIconsEnabled, False)
         self.web.setPage(self.web_page)
         self.web_page.setBackgroundColor(QColor(0, 0, 0, 0))
         self.web.loadFinished.connect(self._on_load_finished)
