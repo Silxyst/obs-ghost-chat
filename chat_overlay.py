@@ -36,6 +36,7 @@ from overlay_core import (
     save_config,
     set_capture_exclusion,
     set_click_through,
+    set_windows_autostart,
     user32,
 )
 from settings_ui import SettingsDialog
@@ -359,6 +360,7 @@ class ChatOverlay(QMainWindow):
             self.cfg = dlg.get_config()
             self._save_geometry()
             save_config(self.cfg)
+            set_windows_autostart(self.cfg.get("auto_start", False))
             self._register_hotkeys()
             self.apply_config(reload_url=False)
         if was_locked:

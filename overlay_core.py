@@ -6,6 +6,7 @@ import json
 import os
 import re
 import sys
+import winreg
 from ctypes import wintypes
 
 from PySide6.QtCore import QAbstractNativeEventFilter
@@ -65,14 +66,25 @@ DEFAULT_CONFIG = {
     "height": 520,
     "opacity": 0.95,
     "theme": "Ghost Glass",
+    "bg_color": "#0c0e12",
     "bg_alpha": 45,
+    "border_color": "#ffffff",
+    "border_alpha": 12,
+    "border_width": 1,
+    "border_radius": 10,
+    "mention_color": "#f59e0b",
     "zoom": 1.0,
+    "line_spacing": 4,
     "hide_chrome": True,
     "hide_badges": False,
+    "hide_timestamps": False,
     "highlight_mentions": True,
     "text_shadow": True,
+    "auto_fade": False,
+    "fade_seconds": 25,
     "exclude_from_capture": True,
     "start_locked": False,
+    "auto_start": False,
     "show_osd": True,
     "hotkey_lock": "F8",
     "hotkey_hide": "F9",
@@ -172,6 +184,28 @@ def bring_to_front(hwnd: int) -> None:
     user32.SetWindowPos(
         hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW
     )
+
+
+def set_windows_autostart(enabled: bool) -> None:
+    """Register or remove OBS Ghost Chat from Windows startup (HKCU Run)."""
+    run_key = r"Software\Microsoft\Windows\CurrentVersion\Run"
+    app_name = "OBSGhostChat"
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, run_key, 0, winreg.KEY_SET_VALUE) as key:
+            if enabled:
+                if getattr(sys, "frozen", False):
+                    cmd = f'"{sys.executable}"'
+                else:
+                    script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "chat_overlay.py")
+                    cmd = f'pythonw "{script}"'
+                winreg.SetValueEx(key, app_name, 0, winreg.REG_SZ, cmd)
+            else:
+                try:
+                    winreg.DeleteValue(key, app_name)
+                except FileNotFoundError:
+                    pass
+    except OSError:
+        pass
 
 
 class HotkeyFilter(QAbstractNativeEventFilter):

@@ -1,25 +1,66 @@
-"""Tabbed Settings dialog with live preview for OBS Ghost Chat."""
+"""Tabbed Settings dialog with full color/layout customization and live preview."""
+
+import json
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QGuiApplication
+from PySide6.QtGui import QColor, QGuiApplication
 from PySide6.QtWidgets import (
     QCheckBox,
+    QColorDialog,
     QComboBox,
     QDialog,
+    QFileDialog,
     QFormLayout,
     QGroupBox,
     QHBoxLayout,
     QLabel,
     QLineEdit,
+    QMessageBox,
     QPushButton,
     QSlider,
+    QSpinBox,
     QTabWidget,
     QVBoxLayout,
     QWidget,
 )
 
-from overlay_core import HOTKEY_MAP, detect_obs_twitch_channel
+from overlay_core import DEFAULT_CONFIG, HOTKEY_MAP, detect_obs_twitch_channel
 from themes import THEMES
+
+
+class ColorButton(QPushButton):
+    """Clickable swatch button that opens a QColorDialog."""
+
+    def __init__(self, hex_color: str, on_change=None):
+        super().__init__()
+        self._color = hex_color or "#0c0e12"
+        self._on_change = on_change
+        self.setFixedSize(64, 24)
+        self.setCursor(Qt.PointingHandCursor)
+        self._update_style()
+        self.clicked.connect(self._pick)
+
+    def color(self) -> str:
+        return self._color
+
+    def set_color(self, hex_color: str):
+        self._color = hex_color
+        self._update_style()
+
+    def _update_style(self):
+        self.setText(self._color.upper())
+        self.setStyleSheet(
+            f"background-color: {self._color}; color: #ffffff; "
+            "border: 1px solid #4b5563; border-radius: 4px; font-size: 10px; font-weight: bold;"
+        )
+
+    def _pick(self):
+        chosen = QColorDialog.getColor(QColor(self._color), self, "Escolher Cor")
+        if chosen.isValid():
+            self._color = chosen.name()
+            self._update_style()
+            if self._on_change:
+                self._on_change()
 
 
 class SettingsDialog(QDialog):
@@ -27,11 +68,12 @@ class SettingsDialog(QDialog):
 
     def __init__(self, parent, cfg: dict, preview_callback=None):
         super().__init__(parent)
-        self.setWindowTitle("OBS Ghost Chat — Configurações")
-        self.setMinimumWidth(500)
+        self.setWindowTitle("OBS Ghost Chat — Personalização e Configurações")
+        self.setMinimumWidth(540)
         self.original_cfg = dict(cfg)
         self.cfg = dict(cfg)
         self.preview_callback = preview_callback
+        self._loading = True
 
         self.setStyleSheet("""
             QDialog {
@@ -49,7 +91,7 @@ class SettingsDialog(QDialog):
             QTabBar::tab {
                 background: #151821;
                 color: #8b949e;
-                padding: 8px 16px;
+                padding: 8px 14px;
                 border-top-left-radius: 6px;
                 border-top-right-radius: 6px;
                 margin-right: 3px;
@@ -72,14 +114,14 @@ class SettingsDialog(QDialog):
                 left: 10px;
                 padding: 0 5px;
             }
-            QLineEdit, QComboBox {
+            QLineEdit, QComboBox, QSpinBox {
                 background: #0d1117;
                 color: #e6edf3;
                 border: 1px solid #30363d;
                 border-radius: 5px;
-                padding: 6px 8px;
+                padding: 5px 8px;
             }
-            QLineEdit:focus, QComboBox:focus {
+            QLineEdit:focus, QComboBox:focus, QSpinBox:focus {
                 border: 1px solid #388bfd;
             }
             QPushButton {
@@ -87,7 +129,7 @@ class SettingsDialog(QDialog):
                 color: #e6edf3;
                 border: 1px solid #30363d;
                 border-radius: 5px;
-                padding: 7px 14px;
+                padding: 6px 12px;
             }
             QPushButton:hover {
                 background: #30363d;
@@ -108,12 +150,23 @@ class SettingsDialog(QDialog):
         root = QVBoxLayout(self)
         tabs = QTabWidget()
         tabs.addTab(self._build_chat_tab(), "Canal")
-        tabs.addTab(self._build_look_tab(), "Aparência")
-        tabs.addTab(self._build_controls_tab(), "Posição e Atalhos")
+        tabs.addTab(self._build_look_tab(), "Aparência e Cores")
+        tabs.addTab(self._build_behavior_tab(), "Chat e Leitura")
+        tabs.addTab(self._build_controls_tab(), "Posição e Sistema")
         root.addWidget(tabs)
 
         btn_row = QHBoxLayout()
+        btn_reset = QPushButton("Restaurar Padrão")
+        btn_reset.clicked.connect(self._reset_defaults)
+        btn_import = QPushButton("Importar")
+        btn_import.clicked.connect(self._import_profile)
+        btn_export = QPushButton("Exportar")
+        btn_export.clicked.connect(self._export_profile)
+        btn_row.addWidget(btn_reset)
+        btn_row.addWidget(btn_import)
+        btn_row.addWidget(btn_export)
         btn_row.addStretch()
+
         btn_cancel = QPushButton("Cancelar")
         btn_cancel.clicked.connect(self.reject)
         btn_save = QPushButton("Salvar e Aplicar")
@@ -124,7 +177,8 @@ class SettingsDialog(QDialog):
         root.addLayout(btn_row)
 
         self.rejected.connect(self._restore_original)
-        self._on_platform_change(self.platform_cb.currentText())
+        self._load_into_widgets(self.cfg)
+        self._loading = False
 
     def _build_chat_tab(self) -> QWidget:
         tab = QWidget()
@@ -135,13 +189,12 @@ class SettingsDialog(QDialog):
 
         self.platform_cb = QComboBox()
         self.platform_cb.addItems(["Twitch", "YouTube", "Kick", "URL Customizada"])
-        self.platform_cb.setCurrentText(self.cfg.get("platform", "Twitch"))
         self.platform_cb.currentTextChanged.connect(self._on_platform_change)
         form.addRow("Plataforma:", self.platform_cb)
 
         ch_row = QHBoxLayout()
-        self.channel_input = QLineEdit(self.cfg.get("channel", ""))
-        self.channel_input.setPlaceholderText("Nome do canal ou ID da live")
+        self.channel_input = QLineEdit()
+        self.channel_input.setPlaceholderText("Nome do canal ou ID/link da live")
         self.btn_detect = QPushButton("Detectar do OBS")
         self.btn_detect.clicked.connect(self._detect_obs)
         ch_row.addWidget(self.channel_input)
@@ -149,7 +202,7 @@ class SettingsDialog(QDialog):
         self.lbl_channel = QLabel("Canal / ID:")
         form.addRow(self.lbl_channel, ch_row)
 
-        self.custom_input = QLineEdit(self.cfg.get("custom_url", ""))
+        self.custom_input = QLineEdit()
         self.custom_input.setPlaceholderText("https://...")
         self.lbl_custom = QLabel("URL Completa:")
         form.addRow(self.lbl_custom, self.custom_input)
@@ -165,73 +218,109 @@ class SettingsDialog(QDialog):
         layout.addStretch()
         return tab
 
+    def _make_slider(self, low: int, high: int, suffix: str = "%"):
+        slider = QSlider(Qt.Horizontal)
+        slider.setRange(low, high)
+        lbl = QLabel(f"{low}{suffix}")
+        lbl.setFixedWidth(44)
+        lbl.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        slider.valueChanged.connect(lambda v: (lbl.setText(f"{v}{suffix}"), self._emit_live_preview()))
+        row = QHBoxLayout()
+        row.addWidget(slider)
+        row.addWidget(lbl)
+        return slider, lbl, row
+
     def _build_look_tab(self) -> QWidget:
         tab = QWidget()
         layout = QVBoxLayout(tab)
 
-        grp = QGroupBox("Tema e Leitura (Preview em Tempo Real)")
+        grp = QGroupBox("Estilo Visual (Preview em Tempo Real)")
         form = QFormLayout(grp)
 
         self.theme_cb = QComboBox()
         for name, meta in THEMES.items():
             self.theme_cb.addItem(f"{name} — {meta['description']}", name)
-        idx = self.theme_cb.findData(self.cfg.get("theme", "Ghost Glass"))
-        if idx >= 0:
-            self.theme_cb.setCurrentIndex(idx)
-        self.theme_cb.currentIndexChanged.connect(self._emit_live_preview)
-        form.addRow("Tema Visual:", self.theme_cb)
+        self.theme_cb.currentIndexChanged.connect(self._on_theme_preset_selected)
+        form.addRow("Preset de Tema:", self.theme_cb)
 
-        self.bg_alpha_slider = QSlider(Qt.Horizontal)
-        self.bg_alpha_slider.setRange(5, 90)
-        self.bg_alpha_slider.setValue(int(self.cfg.get("bg_alpha", 45)))
-        self.bg_alpha_lbl = QLabel(f"{self.bg_alpha_slider.value()}%")
-        self.bg_alpha_slider.valueChanged.connect(self._on_look_slider)
-        bga_row = QHBoxLayout()
-        bga_row.addWidget(self.bg_alpha_slider)
-        bga_row.addWidget(self.bg_alpha_lbl)
-        form.addRow("Escuridão do Fundo:", bga_row)
+        color_row = QHBoxLayout()
+        self.bg_color_btn = ColorButton("#0c0e12", self._emit_live_preview)
+        self.border_color_btn = ColorButton("#ffffff", self._emit_live_preview)
+        self.mention_color_btn = ColorButton("#f59e0b", self._emit_live_preview)
+        color_row.addWidget(QLabel("Fundo:"))
+        color_row.addWidget(self.bg_color_btn)
+        color_row.addWidget(QLabel("Borda:"))
+        color_row.addWidget(self.border_color_btn)
+        color_row.addWidget(QLabel("@Menção:"))
+        color_row.addWidget(self.mention_color_btn)
+        color_row.addStretch()
+        form.addRow("Cores:", color_row)
 
-        self.opacity_slider = QSlider(Qt.Horizontal)
-        self.opacity_slider.setRange(25, 100)
-        self.opacity_slider.setValue(int(self.cfg.get("opacity", 0.95) * 100))
-        self.opacity_lbl = QLabel(f"{self.opacity_slider.value()}%")
-        self.opacity_slider.valueChanged.connect(self._on_look_slider)
-        op_row = QHBoxLayout()
-        op_row.addWidget(self.opacity_slider)
-        op_row.addWidget(self.opacity_lbl)
-        form.addRow("Opacidade Geral:", op_row)
+        self.bg_alpha_slider, _, bga_row = self._make_slider(0, 95, "%")
+        form.addRow("Opacidade do Fundo:", bga_row)
 
-        self.zoom_slider = QSlider(Qt.Horizontal)
-        self.zoom_slider.setRange(60, 200)
-        self.zoom_slider.setValue(int(self.cfg.get("zoom", 1.0) * 100))
-        self.zoom_lbl = QLabel(f"{self.zoom_slider.value()}%")
-        self.zoom_slider.valueChanged.connect(self._on_look_slider)
-        zm_row = QHBoxLayout()
-        zm_row.addWidget(self.zoom_slider)
-        zm_row.addWidget(self.zoom_lbl)
+        self.border_alpha_slider, _, ba_row = self._make_slider(0, 100, "%")
+        form.addRow("Opacidade da Borda:", ba_row)
+
+        self.border_width_slider, _, bw_row = self._make_slider(0, 6, "px")
+        form.addRow("Espessura da Borda:", bw_row)
+
+        self.radius_slider, _, rad_row = self._make_slider(0, 32, "px")
+        form.addRow("Arredondamento:", rad_row)
+
+        self.opacity_slider, _, op_row = self._make_slider(25, 100, "%")
+        form.addRow("Opacidade da Janela:", op_row)
+
+        self.zoom_slider, _, zm_row = self._make_slider(60, 200, "%")
         form.addRow("Tamanho do Texto:", zm_row)
 
-        self.hide_chrome_cb = QCheckBox("Ocultar barra de digitação e cabeçalho")
-        self.hide_chrome_cb.setChecked(self.cfg.get("hide_chrome", True))
+        self.spacing_slider, _, sp_row = self._make_slider(0, 14, "px")
+        form.addRow("Espaço entre Mensagens:", sp_row)
+
+        layout.addWidget(grp)
+        layout.addStretch()
+        return tab
+
+    def _build_behavior_tab(self) -> QWidget:
+        tab = QWidget()
+        layout = QVBoxLayout(tab)
+
+        grp_clean = QGroupBox("Limpeza e Legibilidade")
+        form = QFormLayout(grp_clean)
+
+        self.hide_chrome_cb = QCheckBox("Ocultar barra de digitação e cabeçalho do chat")
         self.hide_chrome_cb.stateChanged.connect(self._emit_live_preview)
         form.addRow(self.hide_chrome_cb)
 
         self.hide_badges_cb = QCheckBox("Ocultar insígnias/badges (chat mais limpo)")
-        self.hide_badges_cb.setChecked(self.cfg.get("hide_badges", False))
         self.hide_badges_cb.stateChanged.connect(self._emit_live_preview)
         form.addRow(self.hide_badges_cb)
 
-        self.mentions_cb = QCheckBox("Destacar mensagens com @seu_canal")
-        self.mentions_cb.setChecked(self.cfg.get("highlight_mentions", True))
-        self.mentions_cb.stateChanged.connect(self._emit_live_preview)
-        form.addRow(self.mentions_cb)
+        self.hide_ts_cb = QCheckBox("Ocultar horários das mensagens")
+        self.hide_ts_cb.stateChanged.connect(self._emit_live_preview)
+        form.addRow(self.hide_ts_cb)
 
-        self.shadow_cb = QCheckBox("Sombra forte nas letras")
-        self.shadow_cb.setChecked(self.cfg.get("text_shadow", True))
+        self.shadow_cb = QCheckBox("Sombra forte nas letras (melhora leitura no jogo)")
         self.shadow_cb.stateChanged.connect(self._emit_live_preview)
         form.addRow(self.shadow_cb)
 
-        layout.addWidget(grp)
+        self.mentions_cb = QCheckBox("Destacar mensagens com @seu_canal")
+        self.mentions_cb.stateChanged.connect(self._emit_live_preview)
+        form.addRow(self.mentions_cb)
+
+        layout.addWidget(grp_clean)
+
+        grp_fade = QGroupBox("Auto-Fade (Ocultar Mensagens Antigas)")
+        fade_form = QFormLayout(grp_fade)
+
+        self.auto_fade_cb = QCheckBox("Esmaecer mensagens antigas automaticamente")
+        self.auto_fade_cb.stateChanged.connect(self._emit_live_preview)
+        fade_form.addRow(self.auto_fade_cb)
+
+        self.fade_sec_slider, _, fs_row = self._make_slider(5, 120, "s")
+        fade_form.addRow("Tempo até esmaecer:", fs_row)
+
+        layout.addWidget(grp_fade)
         layout.addStretch()
         return tab
 
@@ -239,8 +328,10 @@ class SettingsDialog(QDialog):
         tab = QWidget()
         layout = QVBoxLayout(tab)
 
-        grp_pos = QGroupBox("Alinhamento Rápido na Tela")
-        pos_row = QHBoxLayout(grp_pos)
+        grp_pos = QGroupBox("Posição e Tamanho Exato")
+        pos_v = QVBoxLayout(grp_pos)
+
+        preset_row = QHBoxLayout()
         for label, corner in [
             ("↖ Sup. Esq", "tl"),
             ("↙ Inf. Esq", "bl"),
@@ -249,42 +340,120 @@ class SettingsDialog(QDialog):
         ]:
             btn = QPushButton(label)
             btn.clicked.connect(lambda _, c=corner: self._apply_corner(c))
-            pos_row.addWidget(btn)
+            preset_row.addWidget(btn)
+        pos_v.addLayout(preset_row)
+
+        geo_row = QHBoxLayout()
+        self.spin_x = QSpinBox()
+        self.spin_x.setRange(-4000, 8000)
+        self.spin_y = QSpinBox()
+        self.spin_y.setRange(-4000, 8000)
+        self.spin_w = QSpinBox()
+        self.spin_w.setRange(200, 2500)
+        self.spin_h = QSpinBox()
+        self.spin_h.setRange(180, 2200)
+        for sp in (self.spin_x, self.spin_y, self.spin_w, self.spin_h):
+            sp.valueChanged.connect(self._on_geo_spin_changed)
+        for lbl_txt, sp in [("X:", self.spin_x), ("Y:", self.spin_y), ("L:", self.spin_w), ("A:", self.spin_h)]:
+            geo_row.addWidget(QLabel(lbl_txt))
+            geo_row.addWidget(sp)
+        pos_v.addLayout(geo_row)
         layout.addWidget(grp_pos)
 
-        grp_hk = QGroupBox("Atalhos Globais e Privacidade")
+        grp_hk = QGroupBox("Atalhos Globais e Sistema")
         form = QFormLayout(grp_hk)
 
         self.hk_lock_cb = QComboBox()
         self.hk_lock_cb.addItems(list(HOTKEY_MAP.keys()))
-        self.hk_lock_cb.setCurrentText(self.cfg.get("hotkey_lock", "F8"))
-        form.addRow("Travar / Destravar (Click-through):", self.hk_lock_cb)
+        form.addRow("Travar / Destravar:", self.hk_lock_cb)
 
         self.hk_hide_cb = QComboBox()
         self.hk_hide_cb.addItems(list(HOTKEY_MAP.keys()))
-        self.hk_hide_cb.setCurrentText(self.cfg.get("hotkey_hide", "F9"))
-        form.addRow("Mostrar / Esconder Overlay:", self.hk_hide_cb)
+        form.addRow("Mostrar / Esconder:", self.hk_hide_cb)
 
         self.hk_interact_cb = QComboBox()
         self.hk_interact_cb.addItems(list(HOTKEY_MAP.keys()))
-        self.hk_interact_cb.setCurrentText(self.cfg.get("hotkey_interact", "F10"))
-        form.addRow("Modo Interativo (digitar/rolar):", self.hk_interact_cb)
+        form.addRow("Modo Interativo:", self.hk_interact_cb)
 
         self.exclude_cb = QCheckBox("Invisível na captura do OBS (WDA_EXCLUDEFROMCAPTURE)")
-        self.exclude_cb.setChecked(self.cfg.get("exclude_from_capture", True))
         form.addRow(self.exclude_cb)
 
         self.osd_cb = QCheckBox("Mostrar aviso rápido na tela ao usar atalhos")
-        self.osd_cb.setChecked(self.cfg.get("show_osd", True))
         form.addRow(self.osd_cb)
 
         self.start_locked_cb = QCheckBox("Já iniciar travado (pronto para jogar)")
-        self.start_locked_cb.setChecked(self.cfg.get("start_locked", False))
         form.addRow(self.start_locked_cb)
+
+        self.auto_start_cb = QCheckBox("Iniciar automaticamente junto com o Windows")
+        form.addRow(self.auto_start_cb)
 
         layout.addWidget(grp_hk)
         layout.addStretch()
         return tab
+
+    def _load_into_widgets(self, c: dict):
+        self._loading = True
+        self.platform_cb.setCurrentText(c.get("platform", "Twitch"))
+        self.channel_input.setText(c.get("channel", ""))
+        self.custom_input.setText(c.get("custom_url", ""))
+        self._on_platform_change(self.platform_cb.currentText())
+
+        idx = self.theme_cb.findData(c.get("theme", "Ghost Glass"))
+        if idx >= 0:
+            self.theme_cb.setCurrentIndex(idx)
+
+        self.bg_color_btn.set_color(c.get("bg_color", "#0c0e12"))
+        self.border_color_btn.set_color(c.get("border_color", "#ffffff"))
+        self.mention_color_btn.set_color(c.get("mention_color", "#f59e0b"))
+
+        self.bg_alpha_slider.setValue(int(c.get("bg_alpha", 45)))
+        self.border_alpha_slider.setValue(int(c.get("border_alpha", 12)))
+        self.border_width_slider.setValue(int(c.get("border_width", 1)))
+        self.radius_slider.setValue(int(c.get("border_radius", 10)))
+        self.opacity_slider.setValue(int(c.get("opacity", 0.95) * 100))
+        self.zoom_slider.setValue(int(c.get("zoom", 1.0) * 100))
+        self.spacing_slider.setValue(int(c.get("line_spacing", 4)))
+
+        self.hide_chrome_cb.setChecked(c.get("hide_chrome", True))
+        self.hide_badges_cb.setChecked(c.get("hide_badges", False))
+        self.hide_ts_cb.setChecked(c.get("hide_timestamps", False))
+        self.shadow_cb.setChecked(c.get("text_shadow", True))
+        self.mentions_cb.setChecked(c.get("highlight_mentions", True))
+        self.auto_fade_cb.setChecked(c.get("auto_fade", False))
+        self.fade_sec_slider.setValue(int(c.get("fade_seconds", 25)))
+
+        parent = self.parent()
+        self.spin_x.setValue(parent.x() if parent else int(c.get("x", 24)))
+        self.spin_y.setValue(parent.y() if parent else int(c.get("y", 120)))
+        self.spin_w.setValue(parent.width() if parent else int(c.get("width", 370)))
+        self.spin_h.setValue(parent.height() if parent else int(c.get("height", 520)))
+
+        self.hk_lock_cb.setCurrentText(c.get("hotkey_lock", "F8"))
+        self.hk_hide_cb.setCurrentText(c.get("hotkey_hide", "F9"))
+        self.hk_interact_cb.setCurrentText(c.get("hotkey_interact", "F10"))
+        self.exclude_cb.setChecked(c.get("exclude_from_capture", True))
+        self.osd_cb.setChecked(c.get("show_osd", True))
+        self.start_locked_cb.setChecked(c.get("start_locked", False))
+        self.auto_start_cb.setChecked(c.get("auto_start", False))
+        self._loading = False
+
+    def _on_theme_preset_selected(self):
+        if self._loading:
+            return
+        theme_name = self.theme_cb.currentData()
+        meta = THEMES.get(theme_name)
+        if not meta:
+            return
+        self._loading = True
+        self.bg_color_btn.set_color(meta["bg_color"])
+        self.bg_alpha_slider.setValue(meta["bg_alpha"])
+        self.border_color_btn.set_color(meta["border_color"])
+        self.border_alpha_slider.setValue(meta["border_alpha"])
+        self.border_width_slider.setValue(meta["border_width"])
+        self.radius_slider.setValue(meta["border_radius"])
+        self.spacing_slider.setValue(meta["line_spacing"])
+        self._loading = False
+        self._emit_live_preview()
 
     def _on_platform_change(self, plat: str):
         is_custom = plat == "URL Customizada"
@@ -299,14 +468,18 @@ class SettingsDialog(QDialog):
         if ch:
             self.channel_input.setText(ch)
 
-    def _on_look_slider(self):
-        self.bg_alpha_lbl.setText(f"{self.bg_alpha_slider.value()}%")
-        self.opacity_lbl.setText(f"{self.opacity_slider.value()}%")
-        self.zoom_lbl.setText(f"{self.zoom_slider.value()}%")
-        self._emit_live_preview()
+    def _on_geo_spin_changed(self):
+        if self._loading or not self.parent():
+            return
+        self.parent().setGeometry(
+            self.spin_x.value(),
+            self.spin_y.value(),
+            self.spin_w.value(),
+            self.spin_h.value(),
+        )
 
     def _emit_live_preview(self):
-        if self.preview_callback:
+        if not self._loading and self.preview_callback:
             self.preview_callback(self.get_config())
 
     def _apply_corner(self, corner: str):
@@ -322,9 +495,53 @@ class SettingsDialog(QDialog):
             x, y = screen.right() - w - margin, screen.top() + 80
         else:
             x, y = screen.right() - w - margin, screen.bottom() - h - margin
+        self._loading = True
+        self.spin_x.setValue(x)
+        self.spin_y.setValue(y)
+        self._loading = False
         parent.move(x, y)
 
+    def _reset_defaults(self):
+        reset_cfg = dict(DEFAULT_CONFIG)
+        reset_cfg["channel"] = self.channel_input.text().strip() or DEFAULT_CONFIG["channel"]
+        self._load_into_widgets(reset_cfg)
+        self._emit_live_preview()
+
+    def _export_profile(self):
+        path, _ = QFileDialog.getSaveFileName(
+            self, "Exportar Configurações", "obs-ghost-chat-profile.json", "JSON (*.json)"
+        )
+        if not path:
+            return
+        try:
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump(self.get_config(), f, indent=2, ensure_ascii=False)
+        except OSError as exc:
+            QMessageBox.warning(self, "Erro", f"Não foi possível exportar:\n{exc}")
+
+    def _import_profile(self):
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Importar Configurações", "", "JSON (*.json)"
+        )
+        if not path:
+            return
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            merged = {**DEFAULT_CONFIG, **data}
+            self._load_into_widgets(merged)
+            self._emit_live_preview()
+        except (OSError, json.JSONDecodeError) as exc:
+            QMessageBox.warning(self, "Erro", f"Arquivo inválido:\n{exc}")
+
     def _restore_original(self):
+        if self.parent():
+            self.parent().setGeometry(
+                self.original_cfg.get("x", 24),
+                self.original_cfg.get("y", 120),
+                self.original_cfg.get("width", 370),
+                self.original_cfg.get("height", 520),
+            )
         if self.preview_callback:
             self.preview_callback(self.original_cfg)
 
@@ -333,17 +550,32 @@ class SettingsDialog(QDialog):
         self.cfg["channel"] = self.channel_input.text().strip()
         self.cfg["custom_url"] = self.custom_input.text().strip()
         self.cfg["theme"] = self.theme_cb.currentData()
+        self.cfg["bg_color"] = self.bg_color_btn.color()
         self.cfg["bg_alpha"] = self.bg_alpha_slider.value()
+        self.cfg["border_color"] = self.border_color_btn.color()
+        self.cfg["border_alpha"] = self.border_alpha_slider.value()
+        self.cfg["border_width"] = self.border_width_slider.value()
+        self.cfg["border_radius"] = self.radius_slider.value()
+        self.cfg["mention_color"] = self.mention_color_btn.color()
         self.cfg["opacity"] = self.opacity_slider.value() / 100.0
         self.cfg["zoom"] = self.zoom_slider.value() / 100.0
+        self.cfg["line_spacing"] = self.spacing_slider.value()
         self.cfg["hide_chrome"] = self.hide_chrome_cb.isChecked()
         self.cfg["hide_badges"] = self.hide_badges_cb.isChecked()
-        self.cfg["highlight_mentions"] = self.mentions_cb.isChecked()
+        self.cfg["hide_timestamps"] = self.hide_ts_cb.isChecked()
         self.cfg["text_shadow"] = self.shadow_cb.isChecked()
+        self.cfg["highlight_mentions"] = self.mentions_cb.isChecked()
+        self.cfg["auto_fade"] = self.auto_fade_cb.isChecked()
+        self.cfg["fade_seconds"] = self.fade_sec_slider.value()
+        self.cfg["x"] = self.spin_x.value()
+        self.cfg["y"] = self.spin_y.value()
+        self.cfg["width"] = self.spin_w.value()
+        self.cfg["height"] = self.spin_h.value()
         self.cfg["hotkey_lock"] = self.hk_lock_cb.currentText()
         self.cfg["hotkey_hide"] = self.hk_hide_cb.currentText()
         self.cfg["hotkey_interact"] = self.hk_interact_cb.currentText()
         self.cfg["exclude_from_capture"] = self.exclude_cb.isChecked()
         self.cfg["show_osd"] = self.osd_cb.isChecked()
         self.cfg["start_locked"] = self.start_locked_cb.isChecked()
+        self.cfg["auto_start"] = self.auto_start_cb.isChecked()
         return self.cfg

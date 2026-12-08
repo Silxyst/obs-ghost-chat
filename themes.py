@@ -1,58 +1,109 @@
-"""Built-in visual themes, MutationObserver CSS lock, mention highlight, and auto-scroll."""
+"""Built-in visual themes, custom color/border/spacing CSS, mention highlight, and auto-fade."""
 
 import json
 
 THEMES = {
     "Ghost Glass": {
         "description": "Vidro escuro translúcido com cantos arredondados",
-        "bg_color": "rgba(12, 14, 18, {alpha})",
-        "border": "1px solid rgba(255, 255, 255, 0.08)",
-        "radius": "10px",
+        "bg_color": "#0c0e12",
+        "bg_alpha": 45,
+        "border_color": "#ffffff",
+        "border_alpha": 12,
+        "border_width": 1,
+        "border_radius": 10,
+        "line_spacing": 4,
         "font_weight": "500",
-        "compact_padding": False,
     },
     "PureHUD": {
         "description": "100% transparente — apenas o texto flutuando no jogo",
-        "bg_color": "transparent",
-        "border": "none",
-        "radius": "0px",
+        "bg_color": "#000000",
+        "bg_alpha": 0,
+        "border_color": "#ffffff",
+        "border_alpha": 0,
+        "border_width": 0,
+        "border_radius": 0,
+        "line_spacing": 4,
         "font_weight": "600",
-        "compact_padding": False,
     },
     "Cyber Neon": {
-        "description": "Fundo escuro com borda sutil roxo/ciano",
-        "bg_color": "rgba(10, 10, 18, {alpha})",
-        "border": "1px solid rgba(139, 92, 246, 0.45)",
-        "radius": "10px",
+        "description": "Fundo escuro com borda roxa estilo neon",
+        "bg_color": "#0a0a14",
+        "bg_alpha": 65,
+        "border_color": "#8b5cf6",
+        "border_alpha": 60,
+        "border_width": 1,
+        "border_radius": 12,
+        "line_spacing": 4,
         "font_weight": "500",
-        "compact_padding": False,
     },
     "Minimalist Compact": {
         "description": "Espaçamento reduzido para caber mais mensagens",
-        "bg_color": "rgba(15, 17, 21, {alpha})",
-        "border": "1px solid rgba(255, 255, 255, 0.05)",
-        "radius": "8px",
+        "bg_color": "#0f1115",
+        "bg_alpha": 50,
+        "border_color": "#ffffff",
+        "border_alpha": 8,
+        "border_width": 1,
+        "border_radius": 8,
+        "line_spacing": 1,
         "font_weight": "500",
-        "compact_padding": True,
+    },
+    "Streamer Frosted": {
+        "description": "Azul-escuro elegante com borda suave",
+        "bg_color": "#0d1526",
+        "bg_alpha": 58,
+        "border_color": "#388bfd",
+        "border_alpha": 40,
+        "border_width": 1,
+        "border_radius": 14,
+        "line_spacing": 5,
+        "font_weight": "500",
     },
 }
 
 
+def _hex_to_rgba(hex_color: str, alpha_pct: int) -> str:
+    h = (hex_color or "#0c0e12").strip().lstrip("#")
+    if len(h) == 3:
+        h = "".join(c * 2 for c in h)
+    try:
+        r = int(h[0:2], 16)
+        g = int(h[2:4], 16)
+        b = int(h[4:6], 16)
+    except (ValueError, IndexError):
+        r, g, b = 12, 14, 18
+    a = max(0, min(100, int(alpha_pct))) / 100.0
+    if a <= 0.0:
+        return "transparent"
+    return f"rgba({r}, {g}, {b}, {a:.2f})"
+
+
 def build_injected_css(cfg: dict, interactive: bool = False) -> str:
-    """Generate JS that injects theme CSS and keeps it alive via MutationObserver."""
+    """Generate JS that injects custom theme CSS, mention highlight, and optional auto-fade."""
     theme_name = cfg.get("theme", "Ghost Glass")
     theme = THEMES.get(theme_name, THEMES["Ghost Glass"])
 
-    bg_alpha = max(0, min(95, int(cfg.get("bg_alpha", 45)))) / 100.0
-    bg_css = theme["bg_color"].format(alpha=f"{bg_alpha:.2f}")
-    border_css = theme["border"]
-    radius_css = theme["radius"]
+    bg_alpha = int(cfg.get("bg_alpha", theme["bg_alpha"]))
+    bg_css = _hex_to_rgba(cfg.get("bg_color", theme["bg_color"]), bg_alpha)
+
+    b_width = max(0, min(6, int(cfg.get("border_width", theme["border_width"]))))
+    b_alpha = int(cfg.get("border_alpha", theme["border_alpha"]))
+    b_color = _hex_to_rgba(cfg.get("border_color", theme["border_color"]), b_alpha)
+    border_css = f"{b_width}px solid {b_color}" if (b_width > 0 and b_alpha > 0) else "none"
+
+    radius_px = max(0, min(32, int(cfg.get("border_radius", theme["border_radius"]))))
+    spacing_px = max(0, min(16, int(cfg.get("line_spacing", theme["line_spacing"]))))
     font_weight = theme["font_weight"]
+
+    mention_hex = cfg.get("mention_color", "#f59e0b")
+    mention_bg = _hex_to_rgba(mention_hex, 20)
 
     hide_chrome = cfg.get("hide_chrome", True) and not interactive
     hide_badges = cfg.get("hide_badges", False)
+    hide_timestamps = cfg.get("hide_timestamps", False)
     text_shadow = cfg.get("text_shadow", True)
     highlight_mentions = cfg.get("highlight_mentions", True)
+    auto_fade = cfg.get("auto_fade", False) and not interactive
+    fade_ms = max(5, int(cfg.get("fade_seconds", 25))) * 1000
     channel = (cfg.get("channel") or "").strip().lstrip("@").lower()
 
     chrome_rules = ""
@@ -80,6 +131,16 @@ def build_injected_css(cfg: dict, interactive: bool = False) -> str:
         }
         """
 
+    ts_rules = ""
+    if hide_timestamps:
+        ts_rules = """
+        .chat-line__timestamp,
+        [data-a-target="chat-timestamp"],
+        #timestamp {
+            display: none !important;
+        }
+        """
+
     shadow_rules = ""
     if text_shadow:
         shadow_rules = """
@@ -92,22 +153,12 @@ def build_injected_css(cfg: dict, interactive: bool = False) -> str:
         }
         """
 
-    compact_rules = ""
-    if theme.get("compact_padding"):
-        compact_rules = """
-        .chat-line__message {
-            padding-top: 2px !important;
-            padding-bottom: 2px !important;
-            line-height: 1.25 !important;
-        }
-        """
-
     css = f"""
         html, body {{
             background: {bg_css} !important;
             background-color: {bg_css} !important;
             border: {border_css} !important;
-            border-radius: {radius_css} !important;
+            border-radius: {radius_px}px !important;
             box-sizing: border-box !important;
             overflow: hidden !important;
         }}
@@ -117,25 +168,33 @@ def build_injected_css(cfg: dict, interactive: bool = False) -> str:
             background: transparent !important;
             background-color: transparent !important;
         }}
-        .chat-line__message {{
+        .chat-line__message,
+        yt-live-chat-text-message-renderer {{
             font-weight: {font_weight} !important;
+            padding-top: {spacing_px}px !important;
+            padding-bottom: {spacing_px}px !important;
+            transition: opacity 0.8s ease !important;
         }}
         .obs-ghost-mention {{
-            background: rgba(245, 158, 11, 0.18) !important;
-            border-left: 3px solid #f59e0b !important;
+            background: {mention_bg} !important;
+            border-left: 3px solid {mention_hex} !important;
             padding-left: 6px !important;
             border-radius: 4px !important;
+        }}
+        .obs-ghost-faded {{
+            opacity: 0.12 !important;
         }}
         ::-webkit-scrollbar {{ display: none !important; }}
         {chrome_rules}
         {badge_rules}
+        {ts_rules}
         {shadow_rules}
-        {compact_rules}
     """
 
     css_json = json.dumps(css)
     channel_json = json.dumps(channel)
     hl_flag = "true" if (highlight_mentions and channel) else "false"
+    fade_flag = "true" if auto_fade else "false"
 
     return f"""
     (function() {{
@@ -143,6 +202,8 @@ def build_injected_css(cfg: dict, interactive: bool = False) -> str:
         const CSS_TEXT = {css_json};
         const CHANNEL = {channel_json};
         const HIGHLIGHT = {hl_flag};
+        const AUTO_FADE = {fade_flag};
+        const FADE_MS = {fade_ms};
 
         function ensureStyle() {{
             const target = document.head || document.documentElement;
@@ -158,33 +219,44 @@ def build_injected_css(cfg: dict, interactive: bool = False) -> str:
             }}
         }}
 
-        function scanMentions(root) {{
+        function processMessages(root) {{
             if (!root || !root.querySelectorAll) return;
             const targetKey = (HIGHLIGHT && CHANNEL) ? CHANNEL : '';
             const needle = targetKey ? ('@' + targetKey) : '';
+            const now = Date.now();
             const msgs = root.querySelectorAll(
                 '.chat-line__message, yt-live-chat-text-message-renderer'
             );
             for (const el of msgs) {{
-                if (el.dataset.obsGhostKey === targetKey) continue;
-                el.dataset.obsGhostKey = targetKey;
-                if (needle && (el.textContent || '').toLowerCase().includes(needle)) {{
-                    el.classList.add('obs-ghost-mention');
-                }} else {{
-                    el.classList.remove('obs-ghost-mention');
+                if (!el.dataset.obsGhostTs) {{
+                    el.dataset.obsGhostTs = String(now);
+                }}
+                if (el.dataset.obsGhostKey !== targetKey) {{
+                    el.dataset.obsGhostKey = targetKey;
+                    if (needle && (el.textContent || '').toLowerCase().includes(needle)) {{
+                        el.classList.add('obs-ghost-mention');
+                    }} else {{
+                        el.classList.remove('obs-ghost-mention');
+                    }}
+                }}
+                if (!AUTO_FADE) {{
+                    el.classList.remove('obs-ghost-faded');
                 }}
             }}
         }}
 
         ensureStyle();
-        scanMentions(document);
+        processMessages(document);
+
+        window.__obsGhostFadeEnabled = AUTO_FADE;
+        window.__obsGhostFadeMs = FADE_MS;
 
         if (!window.__obsGhostObserver) {{
             const observer = new MutationObserver((mutations) => {{
                 ensureStyle();
                 for (const m of mutations) {{
                     for (const node of m.addedNodes) {{
-                        if (node.nodeType === 1) scanMentions(node);
+                        if (node.nodeType === 1) processMessages(node);
                     }}
                 }}
             }});
@@ -193,6 +265,25 @@ def build_injected_css(cfg: dict, interactive: bool = False) -> str:
                 subtree: true
             }});
             window.__obsGhostObserver = observer;
+        }}
+
+        if (!window.__obsGhostFadeTimer) {{
+            window.__obsGhostFadeTimer = setInterval(() => {{
+                const msgs = document.querySelectorAll(
+                    '.chat-line__message, yt-live-chat-text-message-renderer'
+                );
+                if (!window.__obsGhostFadeEnabled) {{
+                    for (const el of msgs) el.classList.remove('obs-ghost-faded');
+                    return;
+                }}
+                const now = Date.now();
+                for (const el of msgs) {{
+                    const ts = Number(el.dataset.obsGhostTs || now);
+                    if (now - ts > window.__obsGhostFadeMs) {{
+                        el.classList.add('obs-ghost-faded');
+                    }}
+                }}
+            }}, 2000);
         }}
     }})();
     """
