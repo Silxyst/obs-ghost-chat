@@ -51,6 +51,10 @@ Quando habilitada, a opção **Invisível na captura** solicita ao Windows a exc
 
 </div>
 
+## 🎮 Galeria SVG interativa
+
+As artes do README são exibidas como imagens estáticas pelo GitHub. Para interagir com elas, abra a [**galeria SVG interativa**](docs/interativo.html): passe o mouse para efeitos de destaque e clique (ou pressione Enter) para disparar animações. A galeria também inclui controles para reproduzir todas as animações ou limpá-las.
+
 ## ✨ Recursos
 
 As ilustrações deste README usam SVG vetorial. Algumas incluem animações leves de movimento, brilho e fluxo; navegadores ou visualizadores que bloqueiam animações ainda exibem a arte estática.
