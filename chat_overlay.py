@@ -45,6 +45,34 @@ from themes import build_injected_css, build_scroll_bottom_js
 INSTANCE_SERVER_NAME = "OBSGhostChatSingleInstance"
 
 
+class OverlayWebPage(QWebEnginePage):
+    """Custom WebEnginePage that routes login popups to an in-app browser dialog."""
+
+    def __init__(self, profile, parent, popup_handler):
+        super().__init__(profile, parent)
+        self._popup_handler = popup_handler
+
+    def createWindow(self, win_type):
+        return self._popup_handler()
+
+
+class LoginDialog(QDialog):
+    """In-app login browser sharing the overlay's persistent QWebEngineProfile."""
+
+    def __init__(self, parent, profile: QWebEngineProfile, url: str):
+        super().__init__(parent)
+        self.setWindowTitle("OBS Ghost Chat — Conectar Conta")
+        self.resize(480, 680)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+
+        self.web = QWebEngineView(self)
+        self.page = QWebEnginePage(profile, self.web)
+        self.web.setPage(self.page)
+        self.web.setUrl(QUrl(url))
+        layout.addWidget(self.web)
+
+
 class ChatOverlay(QMainWindow):
     """Main frameless always-on-top chat overlay window."""
 
@@ -141,14 +169,18 @@ class ChatOverlay(QMainWindow):
         self._osd_timer.setSingleShot(True)
         self._osd_timer.timeout.connect(self.osd_label.hide)
 
-        # Persistent WebEngine profile
+        # Persistent WebEngine profile with standard Chrome User-Agent
         os.makedirs(PROFILE_DIR, exist_ok=True)
         self.profile = QWebEngineProfile("OBSGhostChat", self)
+        self.profile.setHttpUserAgent(
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+            "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+        )
         self.profile.setPersistentStoragePath(PROFILE_DIR)
         self.profile.setCachePath(os.path.join(PROFILE_DIR, "cache"))
 
         self.web = QWebEngineView()
-        self.web_page = QWebEnginePage(self.profile, self.web)
+        self.web_page = OverlayWebPage(self.profile, self.web, self._open_popup_browser)
         self.web.setPage(self.web_page)
         self.web_page.setBackgroundColor(QColor(0, 0, 0, 0))
         self.web.loadFinished.connect(self._on_load_finished)
@@ -213,6 +245,8 @@ class ChatOverlay(QMainWindow):
         act_hide.triggered.connect(self.toggle_visibility)
         act_cfg = QAction("Configurações", self)
         act_cfg.triggered.connect(self.open_settings)
+        act_login = QAction("Conectar Conta (Login)", self)
+        act_login.triggered.connect(self.open_login)
         act_reload = QAction("Recarregar Chat", self)
         act_reload.triggered.connect(lambda: self.web.reload())
         act_quit = QAction("Sair", self)
@@ -223,6 +257,7 @@ class ChatOverlay(QMainWindow):
         menu.addAction(act_hide)
         menu.addSeparator()
         menu.addAction(act_cfg)
+        menu.addAction(act_login)
         menu.addAction(act_reload)
         menu.addSeparator()
         menu.addAction(act_quit)
@@ -351,11 +386,41 @@ class ChatOverlay(QMainWindow):
                 set_click_through(hwnd, True)
             self._show_osd("👁️ OVERLAY VISÍVEL")
 
+    def _open_popup_browser(self):
+        """Handle target=_blank / window.open() login popups inside the app."""
+        dlg = LoginDialog(self, self.profile, "about:blank")
+        dlg.finished.connect(lambda _: self.web.reload())
+        dlg.show()
+        return dlg.page
+
+    def open_login(self):
+        """Open the platform login page sharing the overlay's persistent session."""
+        was_locked = self.locked
+        if was_locked:
+            self.toggle_lock()
+        plat = self.cfg.get("platform", "Twitch")
+        login_urls = {
+            "Twitch": "https://www.twitch.tv/login",
+            "YouTube": "https://accounts.google.com/ServiceLogin?service=youtube",
+            "Kick": "https://kick.com/",
+        }
+        url = login_urls.get(plat, "https://www.twitch.tv/login")
+        dlg = LoginDialog(self, self.profile, url)
+        dlg.exec()
+        self.web.reload()
+        if was_locked:
+            self.toggle_lock()
+
     def open_settings(self):
         was_locked = self.locked
         if was_locked:
             self.toggle_lock()
-        dlg = SettingsDialog(self, self.cfg, preview_callback=self._apply_preview)
+        dlg = SettingsDialog(
+            self,
+            self.cfg,
+            preview_callback=self._apply_preview,
+            login_callback=self.open_login,
+        )
         if dlg.exec() == QDialog.Accepted:
             self.cfg = dlg.get_config()
             self._save_geometry()

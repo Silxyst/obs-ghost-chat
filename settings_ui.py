@@ -66,13 +66,14 @@ class ColorButton(QPushButton):
 class SettingsDialog(QDialog):
     """Modern dark tabbed settings dialog with real-time live preview."""
 
-    def __init__(self, parent, cfg: dict, preview_callback=None):
+    def __init__(self, parent, cfg: dict, preview_callback=None, login_callback=None):
         super().__init__(parent)
         self.setWindowTitle("OBS Ghost Chat — Personalização e Configurações")
         self.setMinimumWidth(540)
         self.original_cfg = dict(cfg)
         self.cfg = dict(cfg)
         self.preview_callback = preview_callback
+        self.login_callback = login_callback
         self._loading = True
 
         self.setStyleSheet("""
@@ -206,6 +207,10 @@ class SettingsDialog(QDialog):
         self.custom_input.setPlaceholderText("https://...")
         self.lbl_custom = QLabel("URL Completa:")
         form.addRow(self.lbl_custom, self.custom_input)
+
+        self.btn_login = QPushButton("Conectar Conta (Fazer Login para responder no chat)")
+        self.btn_login.clicked.connect(lambda: self.login_callback() if self.login_callback else None)
+        form.addRow("Sessão:", self.btn_login)
 
         layout.addWidget(grp)
 
