@@ -100,8 +100,14 @@ def build_injected_css(cfg: dict, interactive: bool = False) -> str:
     hide_chrome = cfg.get("hide_chrome", True) and not interactive
     hide_badges = cfg.get("hide_badges", False)
     hide_timestamps = cfg.get("hide_timestamps", False)
+    hide_bots = cfg.get("hide_bots", False)
+    hide_commands = cfg.get("hide_commands", False)
+    ignored_raw = cfg.get("ignored_users", "")
+    ignored_list = [u.strip().lower() for u in ignored_raw.split(",") if u.strip()]
     text_shadow = cfg.get("text_shadow", True)
     highlight_mentions = cfg.get("highlight_mentions", True)
+    sound_mention = cfg.get("sound_on_mention", True)
+    sound_msg = cfg.get("sound_on_message", False)
     auto_fade = cfg.get("auto_fade", False) and not interactive
     fade_ms = max(5, int(cfg.get("fade_seconds", 25))) * 1000
     channel = (cfg.get("channel") or "").strip().lstrip("@").lower()
@@ -193,17 +199,27 @@ def build_injected_css(cfg: dict, interactive: bool = False) -> str:
 
     css_json = json.dumps(css)
     channel_json = json.dumps(channel)
+    ignored_json = json.dumps(ignored_list if hide_bots else [])
     hl_flag = "true" if (highlight_mentions and channel) else "false"
     fade_flag = "true" if auto_fade else "false"
+    cmd_flag = "true" if hide_commands else "false"
+    snd_mention_flag = "true" if sound_mention else "false"
+    snd_msg_flag = "true" if sound_msg else "false"
 
     return f"""
     (function() {{
         const STYLE_ID = 'obs-ghost-chat-css';
         const CSS_TEXT = {css_json};
         const CHANNEL = {channel_json};
+        const IGNORED = new Set({ignored_json});
         const HIGHLIGHT = {hl_flag};
         const AUTO_FADE = {fade_flag};
+        const HIDE_CMDS = {cmd_flag};
+        const SND_MENTION = {snd_mention_flag};
+        const SND_MSG = {snd_msg_flag};
         const FADE_MS = {fade_ms};
+
+        if (!window.__obsGhostBootTs) window.__obsGhostBootTs = Date.now();
 
         function ensureStyle() {{
             const target = document.head || document.documentElement;
@@ -224,19 +240,44 @@ def build_injected_css(cfg: dict, interactive: bool = False) -> str:
             const targetKey = (HIGHLIGHT && CHANNEL) ? CHANNEL : '';
             const needle = targetKey ? ('@' + targetKey) : '';
             const now = Date.now();
+            const readyForSound = (now - window.__obsGhostBootTs) > 3500;
             const msgs = root.querySelectorAll(
                 '.chat-line__message, yt-live-chat-text-message-renderer'
             );
             for (const el of msgs) {{
-                if (!el.dataset.obsGhostTs) {{
+                const isNew = !el.dataset.obsGhostTs;
+                if (isNew) {{
                     el.dataset.obsGhostTs = String(now);
                 }}
+
+                // Bot & !command filter
+                let hidden = false;
+                if (IGNORED.size > 0) {{
+                    const authorEl = el.querySelector('.chat-author__display-name, #author-name');
+                    const author = (authorEl ? authorEl.textContent : '').trim().toLowerCase();
+                    if (author && IGNORED.has(author)) hidden = true;
+                }}
+                if (!hidden && HIDE_CMDS) {{
+                    const bodyEl = el.querySelector('.text-fragment, #message');
+                    const bodyTxt = (bodyEl ? bodyEl.textContent : '').trim();
+                    if (bodyTxt.startsWith('!')) hidden = true;
+                }}
+                el.style.display = hidden ? 'none' : '';
+
+                const isMention = Boolean(needle && (el.textContent || '').toLowerCase().includes(needle));
                 if (el.dataset.obsGhostKey !== targetKey) {{
                     el.dataset.obsGhostKey = targetKey;
-                    if (needle && (el.textContent || '').toLowerCase().includes(needle)) {{
+                    if (isMention) {{
                         el.classList.add('obs-ghost-mention');
                     }} else {{
                         el.classList.remove('obs-ghost-mention');
+                    }}
+                }}
+                if (isNew && readyForSound && !hidden) {{
+                    if (SND_MENTION && isMention) {{
+                        console.debug('__OBS_GHOST_EVT__:mention');
+                    }} else if (SND_MSG) {{
+                        console.debug('__OBS_GHOST_EVT__:msg');
                     }}
                 }}
                 if (!AUTO_FADE) {{

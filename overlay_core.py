@@ -6,7 +6,9 @@ import json
 import os
 import re
 import sys
+import threading
 import winreg
+import winsound
 from ctypes import wintypes
 
 from PySide6.QtCore import QAbstractNativeEventFilter
@@ -78,7 +80,12 @@ DEFAULT_CONFIG = {
     "hide_chrome": True,
     "hide_badges": False,
     "hide_timestamps": False,
+    "hide_bots": False,
+    "hide_commands": False,
+    "ignored_users": "nightbot, streamelements, streamlabs, moobot, fossabot",
     "highlight_mentions": True,
+    "sound_on_mention": True,
+    "sound_on_message": False,
     "text_shadow": True,
     "auto_fade": False,
     "fade_seconds": 25,
@@ -90,6 +97,7 @@ DEFAULT_CONFIG = {
     "hotkey_lock": "F8",
     "hotkey_hide": "F9",
     "hotkey_interact": "F10",
+    "saved_profiles": {},
 }
 
 
@@ -207,6 +215,21 @@ def set_windows_autostart(enabled: bool) -> None:
                     pass
     except OSError:
         pass
+
+
+def play_alert_sound(kind: str = "mention") -> None:
+    """Play a soft non-blocking chime for mentions or new messages."""
+    def _beep():
+        try:
+            if kind == "mention":
+                winsound.Beep(880, 65)
+                winsound.Beep(1175, 85)
+            else:
+                winsound.Beep(660, 45)
+        except RuntimeError:
+            pass
+
+    threading.Thread(target=_beep, daemon=True).start()
 
 
 class HotkeyFilter(QAbstractNativeEventFilter):

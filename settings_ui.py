@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
     QFormLayout,
     QGroupBox,
     QHBoxLayout,
+    QInputDialog,
     QLabel,
     QLineEdit,
     QMessageBox,
@@ -313,7 +314,27 @@ class SettingsDialog(QDialog):
         self.mentions_cb.stateChanged.connect(self._emit_live_preview)
         form.addRow(self.mentions_cb)
 
+        self.hide_bots_cb = QCheckBox("Ocultar mensagens de bots")
+        self.hide_bots_cb.stateChanged.connect(self._emit_live_preview)
+        form.addRow(self.hide_bots_cb)
+
+        self.ignored_input = QLineEdit()
+        self.ignored_input.setPlaceholderText("nightbot, streamelements, moobot")
+        form.addRow("Bots ignorados:", self.ignored_input)
+
+        self.hide_cmds_cb = QCheckBox("Ocultar comandos (!discord, !loja, etc.)")
+        self.hide_cmds_cb.stateChanged.connect(self._emit_live_preview)
+        form.addRow(self.hide_cmds_cb)
+
         layout.addWidget(grp_clean)
+
+        grp_sound = QGroupBox("Alertas Sonoros")
+        snd_form = QFormLayout(grp_sound)
+        self.snd_mention_cb = QCheckBox("Tocar bip suave ao receber @menção")
+        snd_form.addRow(self.snd_mention_cb)
+        self.snd_msg_cb = QCheckBox("Tocar bip discreto em qualquer nova mensagem")
+        snd_form.addRow(self.snd_msg_cb)
+        layout.addWidget(grp_sound)
 
         grp_fade = QGroupBox("Auto-Fade (Ocultar Mensagens Antigas)")
         fade_form = QFormLayout(grp_fade)
@@ -396,6 +417,22 @@ class SettingsDialog(QDialog):
         form.addRow(self.auto_start_cb)
 
         layout.addWidget(grp_hk)
+
+        grp_prof = QGroupBox("Perfis Rápidos por Jogo")
+        prof_row = QHBoxLayout(grp_prof)
+        self.profile_cb = QComboBox()
+        self.btn_save_prof = QPushButton("Salvar Atual como...")
+        self.btn_save_prof.clicked.connect(self._save_named_profile)
+        self.btn_load_prof = QPushButton("Carregar")
+        self.btn_load_prof.clicked.connect(self._load_named_profile)
+        self.btn_del_prof = QPushButton("Excluir")
+        self.btn_del_prof.clicked.connect(self._delete_named_profile)
+        prof_row.addWidget(self.profile_cb, 1)
+        prof_row.addWidget(self.btn_load_prof)
+        prof_row.addWidget(self.btn_save_prof)
+        prof_row.addWidget(self.btn_del_prof)
+        layout.addWidget(grp_prof)
+
         layout.addStretch()
         return tab
 
@@ -427,6 +464,11 @@ class SettingsDialog(QDialog):
         self.hide_ts_cb.setChecked(c.get("hide_timestamps", False))
         self.shadow_cb.setChecked(c.get("text_shadow", True))
         self.mentions_cb.setChecked(c.get("highlight_mentions", True))
+        self.hide_bots_cb.setChecked(c.get("hide_bots", False))
+        self.ignored_input.setText(c.get("ignored_users", "nightbot, streamelements, streamlabs, moobot, fossabot"))
+        self.hide_cmds_cb.setChecked(c.get("hide_commands", False))
+        self.snd_mention_cb.setChecked(c.get("sound_on_mention", True))
+        self.snd_msg_cb.setChecked(c.get("sound_on_message", False))
         self.auto_fade_cb.setChecked(c.get("auto_fade", False))
         self.fade_sec_slider.setValue(int(c.get("fade_seconds", 25)))
 
@@ -444,6 +486,7 @@ class SettingsDialog(QDialog):
         self.osd_cb.setChecked(c.get("show_osd", True))
         self.start_locked_cb.setChecked(c.get("start_locked", False))
         self.auto_start_cb.setChecked(c.get("auto_start", False))
+        self._refresh_profile_combo()
         self._loading = False
 
     def _on_theme_preset_selected(self):
@@ -543,6 +586,46 @@ class SettingsDialog(QDialog):
         except (OSError, json.JSONDecodeError) as exc:
             QMessageBox.warning(self, "Erro", f"Arquivo inválido:\n{exc}")
 
+    def _refresh_profile_combo(self):
+        self.profile_cb.clear()
+        profiles = self.cfg.get("saved_profiles", {})
+        if profiles:
+            self.profile_cb.addItems(sorted(profiles.keys()))
+
+    def _save_named_profile(self):
+        name, ok = QInputDialog.getText(self, "Salvar Perfil", "Nome do perfil (ex: Valorant, Just Chatting):")
+        if not ok or not name.strip():
+            return
+        name = name.strip()
+        snap = dict(self.get_config())
+        snap.pop("saved_profiles", None)
+        profiles = dict(self.cfg.get("saved_profiles", {}))
+        profiles[name] = snap
+        self.cfg["saved_profiles"] = profiles
+        self._refresh_profile_combo()
+        self.profile_cb.setCurrentText(name)
+
+    def _load_named_profile(self):
+        name = self.profile_cb.currentText()
+        profiles = self.cfg.get("saved_profiles", {})
+        if not name or name not in profiles:
+            return
+        saved_profiles = dict(profiles)
+        merged = {**DEFAULT_CONFIG, **profiles[name], "saved_profiles": saved_profiles}
+        self.cfg = merged
+        self._load_into_widgets(merged)
+        if self.parent():
+            self.parent().setGeometry(merged["x"], merged["y"], merged["width"], merged["height"])
+        self._emit_live_preview()
+
+    def _delete_named_profile(self):
+        name = self.profile_cb.currentText()
+        profiles = dict(self.cfg.get("saved_profiles", {}))
+        if name in profiles:
+            del profiles[name]
+            self.cfg["saved_profiles"] = profiles
+            self._refresh_profile_combo()
+
     def _restore_original(self):
         if self.parent():
             self.parent().setGeometry(
@@ -574,6 +657,11 @@ class SettingsDialog(QDialog):
         self.cfg["hide_timestamps"] = self.hide_ts_cb.isChecked()
         self.cfg["text_shadow"] = self.shadow_cb.isChecked()
         self.cfg["highlight_mentions"] = self.mentions_cb.isChecked()
+        self.cfg["hide_bots"] = self.hide_bots_cb.isChecked()
+        self.cfg["ignored_users"] = self.ignored_input.text().strip()
+        self.cfg["hide_commands"] = self.hide_cmds_cb.isChecked()
+        self.cfg["sound_on_mention"] = self.snd_mention_cb.isChecked()
+        self.cfg["sound_on_message"] = self.snd_msg_cb.isChecked()
         self.cfg["auto_fade"] = self.auto_fade_cb.isChecked()
         self.cfg["fade_seconds"] = self.fade_sec_slider.value()
         self.cfg["x"] = self.spin_x.value()

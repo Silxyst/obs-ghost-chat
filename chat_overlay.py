@@ -41,6 +41,7 @@ from PySide6.QtWidgets import (
 )
 
 from overlay_core import (
+    DEFAULT_CONFIG,
     HOTKEY_HIDE_ID,
     HOTKEY_INTERACT_ID,
     HOTKEY_LOCK_ID,
@@ -50,6 +51,7 @@ from overlay_core import (
     bring_to_front,
     build_chat_url,
     load_config,
+    play_alert_sound,
     resource_path,
     save_config,
     set_capture_exclusion,
@@ -64,14 +66,23 @@ INSTANCE_SERVER_NAME = "OBSGhostChatSingleInstance"
 
 
 class OverlayWebPage(QWebEnginePage):
-    """Custom WebEnginePage that routes login popups to an in-app browser dialog."""
+    """Custom WebEnginePage that routes login popups and listens for sound events."""
 
-    def __init__(self, profile, parent, popup_handler):
+    def __init__(self, profile, parent, popup_handler, event_handler=None):
         super().__init__(profile, parent)
         self._popup_handler = popup_handler
+        self._event_handler = event_handler
 
     def createWindow(self, win_type):
         return self._popup_handler()
+
+    def javaScriptConsoleMessage(self, level, message, lineNumber, sourceID):
+        if message.startswith("__OBS_GHOST_EVT__:"):
+            evt = message.split(":", 1)[1]
+            if self._event_handler:
+                self._event_handler(evt)
+            return
+        super().javaScriptConsoleMessage(level, message, lineNumber, sourceID)
 
 
 class LoginDialog(QDialog):
@@ -195,7 +206,9 @@ class ChatOverlay(QMainWindow):
         self.profile.setHttpCacheMaximumSize(25 * 1024 * 1024)
 
         self.web = QWebEngineView()
-        self.web_page = OverlayWebPage(self.profile, self.web, self._open_popup_browser)
+        self.web_page = OverlayWebPage(
+            self.profile, self.web, self._open_popup_browser, self._on_chat_event
+        )
         s = self.web_page.settings()
         s.setAttribute(QWebEngineSettings.WebAttribute.WebGLEnabled, False)
         s.setAttribute(QWebEngineSettings.WebAttribute.Accelerated2dCanvasEnabled, False)
@@ -276,6 +289,8 @@ class ChatOverlay(QMainWindow):
         menu.addAction(act_interact)
         menu.addAction(act_hide)
         menu.addSeparator()
+        self.profiles_menu = menu.addMenu("Perfis Rápidos")
+        self._rebuild_profiles_menu()
         menu.addAction(act_cfg)
         menu.addAction(act_login)
         menu.addAction(act_reload)
@@ -283,6 +298,35 @@ class ChatOverlay(QMainWindow):
         menu.addAction(act_quit)
         self.tray.setContextMenu(menu)
         self.tray.show()
+
+    def _rebuild_profiles_menu(self):
+        self.profiles_menu.clear()
+        profiles = self.cfg.get("saved_profiles", {})
+        if not profiles:
+            empty = QAction("(Salve perfis em Config)", self)
+            empty.setEnabled(False)
+            self.profiles_menu.addAction(empty)
+            return
+        for name in sorted(profiles.keys()):
+            act = QAction(name, self)
+            act.triggered.connect(lambda _, n=name: self._switch_profile(n))
+            self.profiles_menu.addAction(act)
+
+    def _switch_profile(self, name: str):
+        profiles = self.cfg.get("saved_profiles", {})
+        if name not in profiles:
+            return
+        saved = dict(profiles)
+        self.cfg = {**DEFAULT_CONFIG, **profiles[name], "saved_profiles": saved}
+        self.setGeometry(self.cfg["x"], self.cfg["y"], self.cfg["width"], self.cfg["height"])
+        save_config(self.cfg)
+        self._register_hotkeys()
+        self.apply_config(reload_url=False)
+        self._show_osd(f"🎮 Perfil: {name}")
+
+    def _on_chat_event(self, evt: str):
+        if evt in ("mention", "msg"):
+            play_alert_sound(evt)
 
     def _register_hotkeys(self):
         for hk_id in (HOTKEY_LOCK_ID, HOTKEY_HIDE_ID, HOTKEY_INTERACT_ID):
@@ -487,6 +531,7 @@ class ChatOverlay(QMainWindow):
             self._save_geometry()
             save_config(self.cfg)
             set_windows_autostart(self.cfg.get("auto_start", False))
+            self._rebuild_profiles_menu()
             self._register_hotkeys()
             self.apply_config(reload_url=False)
         if was_locked:
