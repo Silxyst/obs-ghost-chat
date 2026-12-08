@@ -5,13 +5,14 @@
 ### O chat da sua live dentro do jogo — sem aparecer na transmissão
 
 [![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4?style=for-the-badge&logo=windows&logoColor=white)](https://www.microsoft.com/windows)
+[![Release](https://img.shields.io/github/v/release/Silxyst/obs-ghost-chat?style=for-the-badge&label=Download%20.EXE&color=1f6feb)](https://github.com/Silxyst/obs-ghost-chat/releases/latest)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/downloads/)
 [![License](https://img.shields.io/badge/License-MIT-2EA44F?style=for-the-badge)](LICENSE)
 [![Platforms](https://img.shields.io/badge/Twitch%20%7C%20YouTube%20%7C%20Kick-9146FF?style=for-the-badge)](#-plataformas)
 
 **Leia, acompanhe e responda ao chat sem sair do jogo.**
 
-[**Instalação**](#-instalação-rápida) · [**Recursos**](#-recursos) · [**Como usar**](#-como-usar) · [**Temas**](#-temas) · [**Atalhos**](#-atalhos)
+[**Download (.EXE)**](https://github.com/Silxyst/obs-ghost-chat/releases/latest) · [**Instalação**](#-instalação-rápida) · [**Recursos**](#-recursos) · [**Como usar**](#-como-usar) · [**Temas**](#-temas) · [**Atalhos**](#-atalhos)
 
 <img src="assets/obs-ghost-chat-hero.svg" alt="Ilustração do OBS Ghost Chat exibindo chat ao vivo sobre um jogo" width="100%">
 
@@ -67,17 +68,18 @@ Use atalhos globais para bloquear, ocultar ou interagir com o chat sem sair da g
 
 ## ✨ Recursos
 
-- **👻 Overlay invisível para captura** — integração com a API de exclusão da captura do Windows.
-- **🖱️ Click-through** — clique transparente durante o modo bloqueado.
+- **👻 Overlay invisível para captura** — integração com a API `WDA_EXCLUDEFROMCAPTURE` do Windows.
+- **🖱️ Click-through (`WS_EX_TRANSPARENT`)** — cliques atravessam o overlay no modo bloqueado.
 - **🌐 Múltiplas plataformas** — Twitch, YouTube, Kick e URLs personalizadas.
-- **📡 Detecção do OBS** — procura no perfil do OBS Studio o canal Twitch conectado.
-- **🎨 Quatro temas** — Ghost Glass, PureHUD, Cyber Neon e Minimalist Compact.
-- **👁️ Prévia ao vivo** — veja as alterações antes de aplicá-las.
-- **⌨️ Atalhos configuráveis** — F8, F9 e F10 por padrão.
-- **🧭 Posicionamento rápido** — presets para os quatro cantos da tela.
-- **💾 Estado persistente** — posição, tamanho, tema, monitor e sessão são lembrados.
-- **✨ Menções destacadas** — ajuda a identificar mensagens relevantes em chats movimentados.
-- **🔄 Atualização automática** — acompanha novas mensagens sem esconder o jogo.
+- **🔐 Login integrado via Edge WebView2** — conecte sua conta para responder no chat sem erro de navegador não suportado.
+- **📡 Detecção automática do OBS** — lê o canal Twitch conectado no perfil do OBS Studio.
+- **🎨 Cinco temas + personalização total** — cores de fundo, borda, destaque, arredondamento, espaçamento e **prévia ao vivo**.
+- **🤖 Filtro anti-ruído** — oculte mensagens de bots (`Nightbot`, `StreamElements`, etc.), horários, badges e comandos (`!comando`).
+- **🔔 Alertas sonoros discretos** — bip suave ao receber `@menções` ou novas mensagens.
+- **⏳ Auto-Fade** — esmaece mensagens antigas automaticamente após alguns segundos.
+- **🎮 Perfis rápidos por jogo** — alterne layouts direto pelo ícone da bandeja.
+- **⚡ Leve para jogar** — economia de VRAM (`--disable-gpu`) e poda automática de DOM (`> 80` mensagens).
+- **⌨️ Atalhos globais configuráveis** — F8, F9 e F10 por padrão, além de inicialização automática com o Windows.
 - **🔁 Instância única** — evita executar várias cópias ao mesmo tempo.
 
 ## 🎨 Temas
@@ -88,16 +90,17 @@ Use atalhos globais para bloquear, ocultar ou interagir com o chat sem sair da g
 | **PureHUD** | Fundo transparente e texto com sombra reforçada | Máxima integração com o jogo |
 | **Cyber Neon** | Vidro escuro com detalhes ciano e roxo | Streams gamer e setups neon |
 | **Minimalist Compact** | Espaçamento reduzido e conteúdo mais denso | Chats com muito movimento |
+| **Streamer Frosted** | Azul-escuro elegante com borda suave | Leitura limpa em jogos claros |
 
 A interface permite testar cada tema em tempo real antes de confirmar as alterações.
 
 ## 🚀 Instalação rápida
 
-### Requisitos
+### Opção 1 — Executável pronto (Recomendado)
 
-- Windows 10 ou Windows 11
-- Python 3.10 ou superior
-- OBS Studio — opcional para detectar automaticamente o canal Twitch
+Não precisa instalar Python: baixe o **`OBSGhostChat.exe`** direto na aba [**Releases**](https://github.com/Silxyst/obs-ghost-chat/releases/latest) e abra com dois cliques.
+
+### Opção 2 — Rodar pelo código-fonte (Python 3.10+)
 
 ### 1. Clone o repositório
 
@@ -175,13 +178,16 @@ O PyInstaller cria uma versão independente para Windows com base no projeto.
 ```text
 obs-ghost-chat/
 ├── assets/
+│   ├── icon.ico                 # Ícone do aplicativo e executável
 │   ├── obs-ghost-chat-hero.svg  # Ilustração principal do README
 │   └── obs-ghost-chat-flow.svg  # Diagrama de funcionamento
-├── chat_overlay.py              # Janela principal e loop do aplicativo
-├── overlay_core.py              # Win32, captura, hotkeys e detecção do OBS
-├── settings_ui.py               # Interface e prévia ao vivo
-├── themes.py                    # Temas e CSS dinâmico
+├── chat_overlay.py              # Janela principal, OSD, bandeja e loop do app
+├── overlay_core.py              # Win32, captura, hotkeys, autostart e detecção do OBS
+├── settings_ui.py               # Interface em abas, perfis e prévia ao vivo
+├── themes.py                    # Temas, CSS dinâmico, filtros e auto-fade
+├── login_helper.py              # Janela de login via Edge WebView2
 ├── config.example.json          # Modelo de configuração
+├── version_info.txt             # Metadados do executável Windows
 ├── start_overlay.bat            # Inicialização silenciosa
 ├── build_exe.bat                # Compilação com PyInstaller
 ├── requirements.txt             # Dependências Python
