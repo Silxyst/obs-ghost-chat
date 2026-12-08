@@ -49,6 +49,12 @@ else:
 CONFIG_PATH = os.path.join(BASE_DIR, "config.json")
 PROFILE_DIR = os.path.join(BASE_DIR, "profile_data")
 
+
+def resource_path(relative_path: str) -> str:
+    """Resolve bundled asset paths in both source and PyInstaller --onefile modes."""
+    base = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
+    return os.path.join(base, relative_path)
+
 DEFAULT_CONFIG = {
     "platform": "Twitch",
     "channel": "sil_xyst",

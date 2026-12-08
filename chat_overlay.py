@@ -32,6 +32,7 @@ from overlay_core import (
     bring_to_front,
     build_chat_url,
     load_config,
+    resource_path,
     save_config,
     set_capture_exclusion,
     set_click_through,
@@ -182,6 +183,9 @@ class ChatOverlay(QMainWindow):
             QTimer.singleShot(300, self.toggle_lock)
 
     def _create_tray_icon(self) -> QIcon:
+        ico = resource_path(os.path.join("assets", "icon.ico"))
+        if os.path.exists(ico):
+            return QIcon(ico)
         pm = QPixmap(32, 32)
         pm.fill(Qt.transparent)
         p = QPainter(pm)
@@ -195,7 +199,9 @@ class ChatOverlay(QMainWindow):
         return QIcon(pm)
 
     def _setup_tray(self):
-        self.tray = QSystemTrayIcon(self._create_tray_icon(), self)
+        icon = self._create_tray_icon()
+        self.setWindowIcon(icon)
+        self.tray = QSystemTrayIcon(icon, self)
         self.tray.setToolTip("OBS Ghost Chat")
         menu = QMenu()
         act_toggle = QAction("Travar / Destravar", self)
