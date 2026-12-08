@@ -18,7 +18,9 @@
 [Atalhos](#-atalhos) ·
 [Contribuir](#-contribuindo)
 
-<img src="assets/obs-ghost-chat-hero.svg" alt="OBS Ghost Chat: overlay de chat sobre um jogo" width="100%">
+<img src="assets/obs-ghost-chat-hero.svg" alt="Ilustração animada do OBS Ghost Chat com overlay sobre um jogo" width="100%">
+
+<img src="assets/obs-ghost-chat-live-loop.svg" alt="Animação do mascote Ghost Chat e indicador de conexão" width="100%">
 
 </div>
 
@@ -43,7 +45,15 @@ Quando habilitada, a opção **Invisível na captura** solicita ao Windows a exc
 
 **Importante:** a exclusão depende do Windows, do compositor e do método de captura utilizado. Ela não é uma garantia universal para todos os jogos, gravadores, placas de captura ou configurações do OBS. Faça um teste privado de gravação antes de entrar ao vivo.
 
+<div align="center">
+
+<img src="assets/obs-ghost-chat-obs-shield.svg" alt="Diagrama ilustrativo da diferença entre a tela do jogador e a saída da captura" width="100%">
+
+</div>
+
 ## ✨ Recursos
+
+As ilustrações deste README usam SVG vetorial. Algumas incluem animações leves de movimento, brilho e fluxo; navegadores ou visualizadores que bloqueiam animações ainda exibem a arte estática.
 
 | Recurso | O que faz |
 |---|---|
@@ -305,5 +315,3 @@ Este projeto está licenciado sob os termos da [MIT License](LICENSE).
 Se o projeto foi útil, considere deixar uma ⭐ no GitHub.
 
 </div>
-
-[executed on device: DESKTOP-ESR9I7R (bcf93999-8539-4d24-9de4-c8d5da6e5e48)]
