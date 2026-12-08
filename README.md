@@ -25,6 +25,10 @@
 
 <div align="center">
 
+<img src="assets/obs-ghost-chat-obs-shield.svg" alt="Comparação: seu monitor com o chat visível vs sua live no OBS 100% limpa" width="100%">
+
+<br><br>
+
 <img src="assets/obs-ghost-chat-flow.svg" alt="Fluxo do chat da plataforma para o OBS Ghost Chat e a transmissão limpa" width="100%">
 
 </div>
@@ -84,6 +88,12 @@ Use atalhos globais para bloquear, ocultar ou interagir com o chat sem sair da g
 
 ## 🎨 Temas
 
+<div align="center">
+
+<img src="assets/obs-ghost-chat-themes.svg" alt="Showcase dos 5 temas do OBS Ghost Chat" width="100%">
+
+</div>
+
 | Tema | Aparência | Melhor para |
 |:---:|:---|:---|
 | **Ghost Glass** | Vidro escuro translúcido com cantos suaves | Um visual moderno e discreto |
@@ -141,6 +151,12 @@ start_overlay.bat
 
 ## ⌨️ Atalhos
 
+<div align="center">
+
+<img src="assets/obs-ghost-chat-modes.svg" alt="Modos F8, F9 e F10 do OBS Ghost Chat" width="100%">
+
+</div>
+
 | Tecla | Comportamento |
 |:---:|:---|
 | **F8** | Bloqueia ou desbloqueia o overlay |
@@ -178,9 +194,12 @@ O PyInstaller cria uma versão independente para Windows com base no projeto.
 ```text
 obs-ghost-chat/
 ├── assets/
-│   ├── icon.ico                 # Ícone do aplicativo e executável
-│   ├── obs-ghost-chat-hero.svg  # Ilustração principal do README
-│   └── obs-ghost-chat-flow.svg  # Diagrama de funcionamento
+│   ├── icon.ico                       # Ícone do aplicativo e executável
+│   ├── obs-ghost-chat-hero.svg        # Ilustração principal do README
+│   ├── obs-ghost-chat-obs-shield.svg  # Comparativo Monitor vs Live do OBS
+│   ├── obs-ghost-chat-flow.svg        # Diagrama de funcionamento
+│   ├── obs-ghost-chat-themes.svg      # Showcase visual dos 5 temas
+│   └── obs-ghost-chat-modes.svg       # Cards visuais dos modos F8/F9/F10
 ├── chat_overlay.py              # Janela principal, OSD, bandeja e loop do app
 ├── overlay_core.py              # Win32, captura, hotkeys, autostart e detecção do OBS
 ├── settings_ui.py               # Interface em abas, perfis e prévia ao vivo
