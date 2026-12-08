@@ -2,244 +2,217 @@
 
 # 👻 OBS Ghost Chat
 
-### Chat ao vivo dentro do seu jogo. Invisível na transmissão.
+### O chat da sua live dentro do jogo — sem aparecer na transmissão
 
-[![Windows](https://img.shields.io/badge/Windows-10%20%2F%2011-0078D4?style=for-the-badge&logo=windows&logoColor=white)](https://www.microsoft.com/windows)
-[![Python](https://img.shields.io/badge/Python-3.10+-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/downloads/)
-[![License](https://img.shields.io/badge/License-MIT-green?style=for-the-badge)](LICENSE)
+[![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4?style=for-the-badge&logo=windows&logoColor=white)](https://www.microsoft.com/windows)
+[![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/downloads/)
+[![License](https://img.shields.io/badge/License-MIT-2EA44F?style=for-the-badge)](LICENSE)
+[![Platforms](https://img.shields.io/badge/Twitch%20%7C%20YouTube%20%7C%20Kick-9146FF?style=for-the-badge)](#-plataformas)
 
-**Twitch · YouTube · Kick · StreamElements · Streamlabs**
+**Leia, acompanhe e responda ao chat sem sair do jogo.**
 
-<p>
-  <a href="#-instalação-rápida">Instalação</a> •
-  <a href="#-recursos">Recursos</a> •
-  <a href="#-como-usar">Como usar</a> •
-  <a href="#-temas">Temas</a> •
-  <a href="#-atalhos">Atalhos</a>
-</p>
+[**Instalação**](#-instalação-rápida) · [**Recursos**](#-recursos) · [**Como usar**](#-como-usar) · [**Temas**](#-temas) · [**Atalhos**](#-atalhos)
+
+<img src="assets/obs-ghost-chat-hero.svg" alt="Ilustração do OBS Ghost Chat exibindo chat ao vivo sobre um jogo" width="100%">
 
 </div>
 
----
+> [!IMPORTANT]
+> Desenvolvido para Windows com foco em jogos em **Borderless Windowed**. O modo Exclusive Fullscreen pode impedir que overlays externos sejam exibidos.
 
-## 🎮 Chat no jogo. Zero distrações.
+## 🧭 Como funciona
 
-O **OBS Ghost Chat** transforma o chat da sua transmissão em uma interface discreta, sempre visível sobre o jogo — sem abrir outra janela, sem alternar apps e sem afetar o fluxo da gameplay.
+<div align="center">
 
-> Continue jogando, leia mensagens e responda quando quiser. Sua audiência vê tudo; o OBS não vê o overlay.
+<img src="assets/obs-ghost-chat-flow.svg" alt="Fluxo do chat da plataforma para o OBS Ghost Chat e a transmissão limpa" width="100%">
+
+</div>
+
+O OBS Ghost Chat captura a interface de chat da plataforma escolhida e cria uma janela leve sobre o jogo. Quando você trava o overlay, os controles passam a ser transparentes e a própria janela é excluída da captura do Windows.
 
 <table>
 <tr>
-<td width="50%" align="center">
+<td width="50%">
 
 ### 🙈 Invisível na captura
 
-Não aparece no OBS ou em ferramentas de captura de tela.
+Usa `WDA_EXCLUDEFROMCAPTURE` para não aparecer em OBS, capturas de tela e gravações compatíveis.
 
 </td>
-<td width="50%" align="center">
+<td width="50%">
 
-### 🖱️ Cliques transparentes
+### 🖱️ Clique livre
 
-Trave o overlay e jogue normalmente por cima dele.
+Usa `WS_EX_TRANSPARENT` para que você continue jogando normalmente com o overlay bloqueado.
 
 </td>
 </tr>
 <tr>
-<td width="50%" align="center">
+<td width="50%">
 
-### ⚡ Controles em tempo real
+### 🎮 Sempre no jogo
 
-Oculte, bloqueie ou interaja usando atalhos globais.
+Sempre por cima, sem alt-tab, sem abrir o OBS ou uma janela separada do navegador.
 
 </td>
-<td width="50%" align="center">
+<td width="50%">
 
-### 🎨 Visual totalmente personalizável
+### ⚡ Controle rápido
 
-Escolha temas, posições, transparência e disposição.
+Use atalhos globais para bloquear, ocultar ou interagir com o chat sem sair da gameplay.
 
 </td>
 </tr>
 </table>
 
----
-
 ## ✨ Recursos
 
-- **👻 Captura fantasma** — usa `WDA_EXCLUDEFROMCAPTURE` para remover o overlay das capturas do Windows e do OBS.
-- **🪟 Clique livre** — usa `WS_EX_TRANSPARENT` para impedir interferência com o jogo quando bloqueado.
-- **📡 Detecção automática do OBS** — encontra seu canal Twitch conectado no perfil do OBS Studio.
-- **🌐 Suporte multiplataforma** — presets para Twitch, YouTube e Kick, além de URLs personalizadas.
-- **🎨 Quatro temas** — `Ghost Glass`, `PureHUD`, `Cyber Neon` e `Minimalist Compact`.
-- **👁️ Prévia ao vivo** — visualize mudanças de tema e aparência antes de aplicar.
-- **⌨️ Atalhos globais** — controle o overlay mesmo enquanto o jogo está em foco.
-- **💾 Configuração persistente** — lembra posição, monitor, tema, tamanho e sessão de login.
-- **📌 Sempre por cima** — mantém o chat visível sem roubar o foco ou atrapalhar os controles.
-- **🧭 Presets de canto** — posicione rapidamente em qualquer uma das quatro extremidades da tela.
-- **🔁 Instância única** — evita iniciar várias cópias do aplicativo por acidente.
-- **✨ Destaques de menções** — identifica mensagens importantes e mantém o chat atualizado automaticamente.
-
----
+- **👻 Overlay invisível para captura** — integração com a API de exclusão da captura do Windows.
+- **🖱️ Click-through** — clique transparente durante o modo bloqueado.
+- **🌐 Múltiplas plataformas** — Twitch, YouTube, Kick e URLs personalizadas.
+- **📡 Detecção do OBS** — procura no perfil do OBS Studio o canal Twitch conectado.
+- **🎨 Quatro temas** — Ghost Glass, PureHUD, Cyber Neon e Minimalist Compact.
+- **👁️ Prévia ao vivo** — veja as alterações antes de aplicá-las.
+- **⌨️ Atalhos configuráveis** — F8, F9 e F10 por padrão.
+- **🧭 Posicionamento rápido** — presets para os quatro cantos da tela.
+- **💾 Estado persistente** — posição, tamanho, tema, monitor e sessão são lembrados.
+- **✨ Menções destacadas** — ajuda a identificar mensagens relevantes em chats movimentados.
+- **🔄 Atualização automática** — acompanha novas mensagens sem esconder o jogo.
+- **🔁 Instância única** — evita executar várias cópias ao mesmo tempo.
 
 ## 🎨 Temas
 
-| Tema | Estilo | Ideal para |
-|:---|:---|:---|
-| **Ghost Glass** | Vidro escuro translúcido e cantos arredondados | Visual moderno e discreto |
-| **PureHUD** | Fundo transparente e texto com contraste reforçado | Máxima transparência |
-| **Cyber Neon** | Vidro escuro com brilho suave ciano/roxo | Streams gamer e setups neon |
-| **Minimalist Compact** | Espaçamento reduzido e alta densidade | Chats muito movimentados |
+| Tema | Aparência | Melhor para |
+|:---:|:---|:---|
+| **Ghost Glass** | Vidro escuro translúcido com cantos suaves | Um visual moderno e discreto |
+| **PureHUD** | Fundo transparente e texto com sombra reforçada | Máxima integração com o jogo |
+| **Cyber Neon** | Vidro escuro com detalhes ciano e roxo | Streams gamer e setups neon |
+| **Minimalist Compact** | Espaçamento reduzido e conteúdo mais denso | Chats com muito movimento |
 
-<details>
-<summary><strong>🖼️ Visualizar modelos de interface</strong></summary>
-
-> As capturas de tela são ideais para a página do projeto, mas ainda não foram incluídas neste repositório.
-> 
-> Adicione imagens em uma pasta como `assets/` e use:
->
-> ```markdown
-> ![Prévia do OBS Ghost Chat](assets/preview.png)
-> ```
-
-</details>
-
----
+A interface permite testar cada tema em tempo real antes de confirmar as alterações.
 
 ## 🚀 Instalação rápida
 
-### ✅ Requisitos
+### Requisitos
 
-- Windows 10 ou 11
-- Python **3.10+**
-- OBS Studio, opcional para detecção automática do canal Twitch
+- Windows 10 ou Windows 11
+- Python 3.10 ou superior
+- OBS Studio — opcional para detectar automaticamente o canal Twitch
 
-### 1️⃣ Clone o projeto
+### 1. Clone o repositório
 
 ```bash
 git clone https://github.com/Silxyst/obs-ghost-chat.git
 cd obs-ghost-chat
 ```
 
-### 2️⃣ Instale as dependências
+### 2. Instale as dependências
 
 ```bash
 pip install -r requirements.txt
 ```
 
-### 3️⃣ Inicie o overlay
+### 3. Execute o aplicativo
 
 ```bash
 python chat_overlay.py
 ```
 
-Ou execute:
+Também é possível iniciar silenciosamente no Windows:
 
-```bash
+```bat
 start_overlay.bat
 ```
 
-O arquivo `.bat` inicia o programa silenciosamente via `pythonw`, sem abrir uma janela do terminal.
-
----
-
 ## 🕹️ Como usar
 
-1. Abra o aplicativo e escolha **Twitch**, **YouTube**, **Kick** ou uma URL personalizada.
-2. Posicione e redimensione o overlay enquanto ele estiver desbloqueado.
-3. Pressione **`F8`** para bloquear a janela e ativar o clique transparente.
-4. Use **`F9`** para ocultar ou mostrar o overlay.
-5. Pressione **`F10`** para entrar temporariamente no modo interativo.
+1. Inicie o aplicativo e escolha Twitch, YouTube, Kick ou uma URL personalizada.
+2. Com o overlay desbloqueado, mova-o e ajuste o tamanho.
+3. Use os presets dos cantos para posicioná-lo rapidamente.
+4. Pressione **F8** para travar o clique transparente.
+5. Use **F9** para ocultar ou mostrar o chat.
+6. Pressione **F10** para entrar temporariamente no modo interativo.
 
-> 💡 Para melhor compatibilidade, use o jogo em modo **Borderless Windowed**. Windows bloqueia overlays tradicionais em aplicativos executados em Exclusive Fullscreen.
-
----
+> [!TIP]
+> Jogue em modo **Borderless Windowed** para permitir que o overlay apareça sobre a janela do jogo.
 
 ## ⌨️ Atalhos
 
-| Tecla | Ação |
+| Tecla | Comportamento |
 |:---:|:---|
-| **F8** | Bloquear / desbloquear o overlay |
-| **F9** | Mostrar / ocultar o overlay |
-| **F10** | Alternar modo interativo |
+| **F8** | Bloqueia ou desbloqueia o overlay |
+| **F9** | Mostra ou oculta o chat |
+| **F10** | Alterna temporariamente o modo interativo |
 
-Os atalhos podem ser alterados pela interface de configurações.
+- **🔒 Bloqueado:** mouse atravessa o overlay e não interfere com o jogo.
+- **🔓 Desbloqueado:** permite mover, redimensionar e configurar a janela.
+- **💬 Interativo:** permite rolar ou responder sem mostrar os controles da janela.
 
-- 🔒 **Modo bloqueado:** o overlay não recebe entrada do mouse e não rouba o foco.
-- 🔓 **Modo desbloqueado:** mova, redimensione e ajuste a posição da janela.
-- 💬 **Modo interativo:** role o chat ou envie uma resposta sem exibir os controles da janela.
+Os atalhos podem ser alterados pela tela de configurações.
 
----
+## 🧰 Plataformas
 
-## 🧰 Plataformas compatíveis
-
-| Plataforma | Exemplos de URL |
+| Plataforma | Exemplo |
 |:---|:---|
 | **Twitch** | `https://www.twitch.tv/<canal>/chat?popout=` |
-| **YouTube** | Link padrão de live ou `youtube.com/live/...` |
+| **YouTube** | URL da live ou de um chat compatível em `/live/` |
 | **Kick** | `https://kick.com/<canal>/chatroom` |
-| **Personalizado** | StreamElements, Streamlabs ou qualquer URL de chat compatível |
+| **Personalizado** | StreamElements, Streamlabs ou outra URL compatível |
 
----
+> Os modelos de plataforma e o chat integrado dependem da disponibilidade, autenticação e estrutura de cada serviço externo.
 
-## 🔧 Compilar para `.exe`
-
-Transforme o projeto em um aplicativo independente para Windows:
+## 🔧 Gerar um executável
 
 ```bash
 pip install pyinstaller
 build_exe.bat
 ```
 
-O executável será criado pelo PyInstaller com o launcher incluído no projeto.
-
----
+O PyInstaller cria uma versão independente para Windows com base no projeto.
 
 ## 📁 Estrutura do projeto
 
 ```text
 obs-ghost-chat/
-├── chat_overlay.py       # Janela principal, tray icon, toast e loop do aplicativo
-├── overlay_core.py       # APIs Win32, captura, clique transparente e detecção do OBS
-├── settings_ui.py        # Interface de configurações com prévia ao vivo
-├── themes.py             # Temas e injeção dinâmica de CSS
-├── config.example.json   # Modelo de configuração
-├── start_overlay.bat     # Inicialização silenciosa
-├── build_exe.bat         # Compilação com PyInstaller
-├── requirements.txt      # Dependências Python
-└── LICENSE               # Licença MIT
+├── assets/
+│   ├── obs-ghost-chat-hero.svg  # Ilustração principal do README
+│   └── obs-ghost-chat-flow.svg  # Diagrama de funcionamento
+├── chat_overlay.py              # Janela principal e loop do aplicativo
+├── overlay_core.py              # Win32, captura, hotkeys e detecção do OBS
+├── settings_ui.py               # Interface e prévia ao vivo
+├── themes.py                    # Temas e CSS dinâmico
+├── config.example.json          # Modelo de configuração
+├── start_overlay.bat            # Inicialização silenciosa
+├── build_exe.bat                # Compilação com PyInstaller
+├── requirements.txt             # Dependências Python
+└── LICENSE
 ```
 
----
+## ⚠️ Observações
 
-## ⚠️ Observações importantes
+- Recurso desenvolvido para Windows 10 e 11.
+- Exclusão da captura depende da API `WDA_EXCLUDEFROMCAPTURE`.
+- Aplicativos e capturas externas podem ter comportamentos diferentes.
+- Jogos em Exclusive Fullscreen não oferecem compatibilidade garantida com overlays.
+- Use o projeto apenas em plataformas e transmissões nas quais você tenha autorização.
 
-- O overlay foi desenvolvido para **Windows 10/11**.
-- O recurso de invisibilidade para captura depende da API do Windows `WDA_EXCLUDEFROMCAPTURE`.
-- Nem todo software ou modo de captura suporta exclusão de janelas da mesma forma.
-- O modo de tela cheia exclusiva do Windows pode impedir overlays externos de aparecerem sobre o jogo.
-- Use o overlay apenas em aplicações e transmissões nas quais você tenha autorização para visualizar o chat.
+## 🤝 Contribuir
 
----
+Contribuições são bem-vindas.
 
-## 🤝 Contribuições
-
-Contribuições são bem-vindas! Para sugerir melhorias:
-
-1. Faça um fork do projeto.
-2. Crie uma branch para sua mudança.
-3. Envie um Pull Request explicando o que foi alterado.
-
----
+1. Faça um fork do repositório.
+2. Crie uma branch para sua melhoria.
+3. Faça commit das alterações.
+4. Abra um Pull Request com uma descrição clara.
 
 <div align="center">
 
-### 👻 OBS Ghost Chat
+## 👻 OBS Ghost Chat
 
-**Feito para jogar sem perder o chat.**
+**Feito para você acompanhar o chat sem perder o foco no jogo.**
 
-[![Star](https://img.shields.io/github/stars/Silxyst/obs-ghost-chat?style=social)](https://github.com/Silxyst/obs-ghost-chat)
+[![GitHub stars](https://img.shields.io/github/stars/Silxyst/obs-ghost-chat?style=social)](https://github.com/Silxyst/obs-ghost-chat)
 
-⭐ Se o projeto foi útil, considere deixar uma estrela no repositório!
+⭐ Gostou do projeto? Considere deixar uma estrela.
 
 </div>
