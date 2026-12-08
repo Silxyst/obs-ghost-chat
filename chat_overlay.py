@@ -1,11 +1,13 @@
 """OBS Ghost Chat — Click-through, capture-invisible in-game chat overlay."""
 
+import json
 import os
 import sys
+import tempfile
 
-from PySide6.QtCore import QPoint, QRect, Qt, QTimer, QUrl
+from PySide6.QtCore import QByteArray, QPoint, QProcess, QRect, Qt, QTimer, QUrl
 from PySide6.QtGui import QAction, QColor, QIcon, QPainter, QPixmap
-from PySide6.QtNetwork import QLocalServer, QLocalSocket
+from PySide6.QtNetwork import QLocalServer, QLocalSocket, QNetworkCookie
 from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import (
@@ -169,13 +171,9 @@ class ChatOverlay(QMainWindow):
         self._osd_timer.setSingleShot(True)
         self._osd_timer.timeout.connect(self.osd_label.hide)
 
-        # Persistent WebEngine profile with standard Chrome User-Agent
+        # Persistent WebEngine profile
         os.makedirs(PROFILE_DIR, exist_ok=True)
         self.profile = QWebEngineProfile("OBSGhostChat", self)
-        self.profile.setHttpUserAgent(
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-            "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
-        )
         self.profile.setPersistentStoragePath(PROFILE_DIR)
         self.profile.setCachePath(os.path.join(PROFILE_DIR, "cache"))
 
@@ -394,10 +392,7 @@ class ChatOverlay(QMainWindow):
         return dlg.page
 
     def open_login(self):
-        """Open the platform login page sharing the overlay's persistent session."""
-        was_locked = self.locked
-        if was_locked:
-            self.toggle_lock()
+        """Open Edge WebView2 login window and import session cookies into QtWebEngine."""
         plat = self.cfg.get("platform", "Twitch")
         login_urls = {
             "Twitch": "https://www.twitch.tv/login",
@@ -405,11 +400,53 @@ class ChatOverlay(QMainWindow):
             "Kick": "https://kick.com/",
         }
         url = login_urls.get(plat, "https://www.twitch.tv/login")
-        dlg = LoginDialog(self, self.profile, url)
-        dlg.exec()
-        self.web.reload()
-        if was_locked:
-            self.toggle_lock()
+
+        fd, cookie_file = tempfile.mkstemp(prefix="obs_ghost_cookies_", suffix=".json")
+        os.close(fd)
+        if os.path.exists(cookie_file):
+            os.remove(cookie_file)
+
+        self._login_proc = QProcess(self)
+        self._login_proc.finished.connect(
+            lambda: self._import_login_cookies(cookie_file)
+        )
+        if getattr(sys, "frozen", False):
+            self._login_proc.start(
+                sys.executable, ["--login-helper", url, cookie_file]
+            )
+        else:
+            helper = os.path.join(os.path.dirname(os.path.abspath(__file__)), "login_helper.py")
+            py_exe = sys.executable.replace("pythonw.exe", "python.exe")
+            self._login_proc.start(py_exe, [helper, url, cookie_file])
+
+    def _import_login_cookies(self, cookie_file: str):
+        if not os.path.exists(cookie_file):
+            return
+        try:
+            with open(cookie_file, "r", encoding="utf-8") as f:
+                cookies = json.load(f)
+            store = self.profile.cookieStore()
+            for item in cookies:
+                qc = QNetworkCookie(
+                    QByteArray(item["name"].encode("utf-8")),
+                    QByteArray(item["value"].encode("utf-8")),
+                )
+                domain = item.get("domain") or ".twitch.tv"
+                qc.setDomain(domain)
+                qc.setPath(item.get("path") or "/")
+                qc.setSecure(bool(item.get("secure")))
+                qc.setHttpOnly(bool(item.get("httponly")))
+                origin = QUrl(f"https://{domain.lstrip('.')}/")
+                store.setCookie(qc, origin)
+            self.web.reload()
+            self._show_osd("✅ Conta conectada!")
+        except (OSError, json.JSONDecodeError):
+            pass
+        finally:
+            try:
+                os.remove(cookie_file)
+            except OSError:
+                pass
 
     def open_settings(self):
         was_locked = self.locked
@@ -464,6 +501,12 @@ class ChatOverlay(QMainWindow):
 
 
 def main():
+    if len(sys.argv) >= 4 and sys.argv[1] == "--login-helper":
+        from login_helper import run_login
+
+        run_login(sys.argv[2], sys.argv[3])
+        return
+
     app = QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(False)
 
