@@ -5,18 +5,21 @@ import os
 import sys
 import tempfile
 
+from overlay_core import load_config as _preload_config
+
 # Trim unused Chromium background workers & cap V8 heap before QtWebEngine initializes
-os.environ.setdefault(
-    "QTWEBENGINE_CHROMIUM_FLAGS",
-    " ".join([
-        "--js-flags=--max-old-space-size=192",
-        "--renderer-process-limit=1",
-        "--disable-background-networking",
-        "--disable-sync",
-        "--disable-extensions",
-        "--disable-features=MediaRouter,Translate,OptimizationHints",
-    ]),
-)
+_chromium_flags = [
+    "--js-flags=--max-old-space-size=192",
+    "--renderer-process-limit=1",
+    "--disable-background-networking",
+    "--disable-sync",
+    "--disable-extensions",
+    "--disable-features=MediaRouter,Translate,OptimizationHints",
+]
+if _preload_config().get("save_vram", True):
+    _chromium_flags.append("--disable-gpu")
+
+os.environ.setdefault("QTWEBENGINE_CHROMIUM_FLAGS", " ".join(_chromium_flags))
 
 from PySide6.QtCore import QByteArray, QDateTime, QPoint, QProcess, QRect, Qt, QTimer, QUrl
 from PySide6.QtGui import QAction, QColor, QIcon, QPainter, QPixmap

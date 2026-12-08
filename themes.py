@@ -243,6 +243,17 @@ def build_injected_css(cfg: dict, interactive: bool = False) -> str:
                     el.classList.remove('obs-ghost-faded');
                 }}
             }}
+
+            // Prune old messages (> 80) so multi-hour streams never bloat RAM
+            const allMsgs = document.querySelectorAll(
+                '.chat-line__message, yt-live-chat-text-message-renderer'
+            );
+            if (allMsgs.length > 80) {{
+                const excess = allMsgs.length - 80;
+                for (let i = 0; i < excess; i++) {{
+                    allMsgs[i].remove();
+                }}
+            }}
         }}
 
         ensureStyle();

@@ -383,6 +383,9 @@ class SettingsDialog(QDialog):
         self.exclude_cb = QCheckBox("Invisível na captura do OBS (WDA_EXCLUDEFROMCAPTURE)")
         form.addRow(self.exclude_cb)
 
+        self.vram_cb = QCheckBox("Economia de VRAM (não disputar GPU com o jogo)")
+        form.addRow(self.vram_cb)
+
         self.osd_cb = QCheckBox("Mostrar aviso rápido na tela ao usar atalhos")
         form.addRow(self.osd_cb)
 
@@ -437,6 +440,7 @@ class SettingsDialog(QDialog):
         self.hk_hide_cb.setCurrentText(c.get("hotkey_hide", "F9"))
         self.hk_interact_cb.setCurrentText(c.get("hotkey_interact", "F10"))
         self.exclude_cb.setChecked(c.get("exclude_from_capture", True))
+        self.vram_cb.setChecked(c.get("save_vram", True))
         self.osd_cb.setChecked(c.get("show_osd", True))
         self.start_locked_cb.setChecked(c.get("start_locked", False))
         self.auto_start_cb.setChecked(c.get("auto_start", False))
@@ -580,6 +584,7 @@ class SettingsDialog(QDialog):
         self.cfg["hotkey_hide"] = self.hk_hide_cb.currentText()
         self.cfg["hotkey_interact"] = self.hk_interact_cb.currentText()
         self.cfg["exclude_from_capture"] = self.exclude_cb.isChecked()
+        self.cfg["save_vram"] = self.vram_cb.isChecked()
         self.cfg["show_osd"] = self.osd_cb.isChecked()
         self.cfg["start_locked"] = self.start_locked_cb.isChecked()
         self.cfg["auto_start"] = self.auto_start_cb.isChecked()

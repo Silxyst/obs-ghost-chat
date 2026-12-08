@@ -83,6 +83,7 @@ DEFAULT_CONFIG = {
     "auto_fade": False,
     "fade_seconds": 25,
     "exclude_from_capture": True,
+    "save_vram": True,
     "start_locked": False,
     "auto_start": False,
     "show_osd": True,
