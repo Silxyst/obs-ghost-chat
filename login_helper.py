@@ -1,44 +1,71 @@
-"""Standalone Edge WebView2 login helper that exports session cookies to JSON."""
+"""Standalone Edge WebView2 login helper that safely snapshots session cookies."""
 
 import json
 import os
 import sys
+import threading
+import time
 import webview
 
 
-def run_login(url: str, out_path: str) -> None:
-    captured_cookies: list[dict] = []
+def _extract_cookies(window) -> list[dict]:
+    items: list[dict] = []
+    for cookie_jar in window.get_cookies():
+        for morsel in cookie_jar.values():
+            items.append(
+                {
+                    "name": morsel.key,
+                    "value": morsel.value,
+                    "domain": morsel.get("domain") or "",
+                    "path": morsel.get("path") or "/",
+                    "secure": bool(morsel.get("secure")),
+                    "httponly": bool(morsel.get("httponly")),
+                    "expires": morsel.get("expires") or "",
+                }
+            )
+    return items
 
-    def on_closing():
-        try:
-            raw_cookies = window.get_cookies()
-            for cookie_jar in raw_cookies:
-                for morsel in cookie_jar.values():
-                    captured_cookies.append(
-                        {
-                            "name": morsel.key,
-                            "value": morsel.value,
-                            "domain": morsel.get("domain") or "",
-                            "path": morsel.get("path") or "/",
-                            "secure": bool(morsel.get("secure")),
-                            "httponly": bool(morsel.get("httponly")),
-                        }
-                    )
-        except Exception:
-            pass
+
+def run_login(url: str, out_path: str) -> None:
+    stop_event = threading.Event()
 
     window = webview.create_window(
-        "OBS Ghost Chat — Conectar Conta (Feche ao terminar o login)",
+        "OBS Ghost Chat — Conectar Conta",
         url,
         width=520,
         height=720,
     )
-    window.events.closing += on_closing
-    webview.start(private_mode=False)
+    window.events.closed += lambda: stop_event.set()
 
-    if captured_cookies:
-        with open(out_path, "w", encoding="utf-8") as f:
-            json.dump(captured_cookies, f, indent=2)
+    def poll_cookies():
+        last_count = -1
+        while not stop_event.is_set():
+            time.sleep(1.0)
+            if stop_event.is_set():
+                break
+            try:
+                cookies = _extract_cookies(window)
+                if cookies and len(cookies) != last_count:
+                    last_count = len(cookies)
+                    tmp = out_path + ".tmp"
+                    with open(tmp, "w", encoding="utf-8") as f:
+                        json.dump(cookies, f, indent=2)
+                    os.replace(tmp, out_path)
+
+                names = {c["name"] for c in cookies}
+                current_url = (window.get_current_url() or "").lower()
+                if "auth-token" in names and "/login" not in current_url:
+                    time.sleep(1.0)
+                    cookies = _extract_cookies(window)
+                    with open(out_path, "w", encoding="utf-8") as f:
+                        json.dump(cookies, f, indent=2)
+                    stop_event.set()
+                    window.destroy()
+                    break
+            except Exception:
+                pass
+
+    webview.start(func=poll_cookies, private_mode=False)
 
 
 if __name__ == "__main__":

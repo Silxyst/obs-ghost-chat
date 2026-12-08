@@ -5,7 +5,7 @@ import os
 import sys
 import tempfile
 
-from PySide6.QtCore import QByteArray, QPoint, QProcess, QRect, Qt, QTimer, QUrl
+from PySide6.QtCore import QByteArray, QDateTime, QPoint, QProcess, QRect, Qt, QTimer, QUrl
 from PySide6.QtGui import QAction, QColor, QIcon, QPainter, QPixmap
 from PySide6.QtNetwork import QLocalServer, QLocalSocket, QNetworkCookie
 from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile
@@ -426,6 +426,7 @@ class ChatOverlay(QMainWindow):
             with open(cookie_file, "r", encoding="utf-8") as f:
                 cookies = json.load(f)
             store = self.profile.cookieStore()
+            expiry = QDateTime.currentDateTimeUtc().addDays(30)
             for item in cookies:
                 qc = QNetworkCookie(
                     QByteArray(item["name"].encode("utf-8")),
@@ -436,9 +437,10 @@ class ChatOverlay(QMainWindow):
                 qc.setPath(item.get("path") or "/")
                 qc.setSecure(bool(item.get("secure")))
                 qc.setHttpOnly(bool(item.get("httponly")))
+                qc.setExpirationDate(expiry)
                 origin = QUrl(f"https://{domain.lstrip('.')}/")
                 store.setCookie(qc, origin)
-            self.web.reload()
+            QTimer.singleShot(400, self.web.reload)
             self._show_osd("✅ Conta conectada!")
         except (OSError, json.JSONDecodeError):
             pass
