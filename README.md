@@ -53,7 +53,7 @@ Quando habilitada, a opção **Invisível na captura** solicita ao Windows a exc
 
 ## 🎮 Galeria SVG interativa
 
-As artes do README são exibidas como imagens estáticas pelo GitHub. Para interagir com elas, abra a [**galeria SVG interativa**](docs/interativo.html): passe o mouse para efeitos de destaque e clique (ou pressione Enter) para disparar animações. A galeria também inclui controles para reproduzir todas as animações ou limpá-las.
+As artes do README são exibidas como imagens estáticas pelo GitHub. Para interagir com elas, abra a [**abrir a galeria SVG interativa**](https://htmlpreview.github.io/?https://github.com/Silxyst/obs-ghost-chat/blob/main/docs/interativo.html) (ou abra `docs/interativo.html` localmente): passe o mouse para efeitos de destaque e clique (ou pressione Enter) para disparar animações. A galeria também inclui controles para reproduzir todas as animações ou limpá-las.
 
 ## ✨ Recursos
 
