@@ -5,6 +5,7 @@ import glob
 import json
 import os
 import re
+import sys
 from ctypes import wintypes
 
 from PySide6.QtCore import QAbstractNativeEventFilter
@@ -36,7 +37,15 @@ HOTKEY_MAP = {
 
 user32 = ctypes.windll.user32
 
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+if getattr(sys, "frozen", False):
+    BASE_DIR = os.path.join(
+        os.environ.get("APPDATA", os.path.dirname(sys.executable)),
+        "OBSGhostChat",
+    )
+    os.makedirs(BASE_DIR, exist_ok=True)
+else:
+    BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+
 CONFIG_PATH = os.path.join(BASE_DIR, "config.json")
 PROFILE_DIR = os.path.join(BASE_DIR, "profile_data")
 
