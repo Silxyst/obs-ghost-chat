@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="250" viewBox="0 0 1200 250" role="img" aria-labelledby="title">
+<title id="title">OBS Ghost Chat — chat conectado, foco na partida</title>
+<defs><linearGradient id="bg" x2="1"><stop stop-color="#0b1020"/><stop offset=".55" stop-color="#151637"/><stop offset="1" stop-color="#092a38"/></linearGradient><style>
+.orbit{transform-box:fill-box;transform-origin:60px 60px;animation:spin 12s linear infinite}.ghost{animation:bob 3.2s ease-in-out infinite}.dot{animation:blink 1.5s ease-in-out infinite}.dot.d2{animation-delay:.5s}.dot.d3{animation-delay:1s}
+@keyframes spin{to{transform:rotate(360deg)}}@keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-8px)}}@keyframes blink{50%{opacity:.25}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+</style></defs>
+<rect width="1200" height="250" rx="26" fill="url(#bg)" stroke="#334155"/>
+<g transform="translate(78 65)"><circle cx="60" cy="60" r="56" fill="#22d3ee" opacity=".08"/><circle class="orbit" cx="60" cy="60" r="48" fill="none" stroke="#8b5cf6" stroke-width="2" stroke-dasharray="5 9"/><g class="ghost"><path d="M60 20c-24 0-40 18-40 42v34l15-10 13 10 12-10 13 10 12-10 15 10V62c0-24-16-42-40-42Z" fill="#162b48" stroke="#67e8f9" stroke-width="2"/><circle cx="46" cy="60" r="5" fill="#e0f2fe"/><circle cx="74" cy="60" r="5" fill="#e0f2fe"/><path d="M49 78q11 8 22 0" stroke="#22d3ee" stroke-width="3" fill="none" stroke-linecap="round"/></g></g>
+<text x="235" y="99" fill="#a5b4fc" font-family="Segoe UI,Arial" font-size="13" font-weight="800" letter-spacing="4">STAY IN THE GAME</text>
+<text x="235" y="145" fill="#f8fafc" font-family="Segoe UI,Arial" font-size="31" font-weight="800">O chat acompanha você.</text>
+<text x="235" y="179" fill="#94a3b8" font-family="Segoe UI,Arial" font-size="16">Acompanhe mensagens, alterne modos e mantenha o foco na partida.</text>
+<g transform="translate(930 86)"><rect width="196" height="76" rx="18" fill="#071827" stroke="#22d3ee" stroke-opacity=".6"/><circle class="dot" cx="30" cy="38" r="6" fill="#34d399"/><circle class="dot d2" cx="49" cy="38" r="6" fill="#34d399"/><circle class="dot d3" cx="68" cy="38" r="6" fill="#34d399"/><text x="91" y="43" fill="#cffafe" font-family="Segoe UI,Arial" font-size="13" font-weight="800">CONNECTED</text></g>
+</svg>
