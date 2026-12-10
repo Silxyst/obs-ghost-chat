@@ -22,7 +22,7 @@ if _preload_config().get("save_vram", True):
 os.environ.setdefault("QTWEBENGINE_CHROMIUM_FLAGS", " ".join(_chromium_flags))
 
 from PySide6.QtCore import QByteArray, QDateTime, QPoint, QProcess, QRect, Qt, QTimer, QUrl
-from PySide6.QtGui import QAction, QColor, QCursor, QFont, QIcon, QPainter, QPixmap
+from PySide6.QtGui import QAction, QColor, QCursor, QFont, QIcon, QPainter, QPen, QPixmap
 from PySide6.QtNetwork import QLocalServer, QLocalSocket, QNetworkCookie
 from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile, QWebEngineSettings
 from PySide6.QtWebEngineWidgets import QWebEngineView
@@ -159,14 +159,15 @@ class ChatOverlay(QMainWindow):
         bar.addWidget(self.obs_badge)
         bar.addStretch()
 
-        self.btn_reload = QPushButton("↻")
+        self.btn_reload = QPushButton()
         self.btn_reload.setToolTip("Recarregar Chat")
-        self.btn_reload.setFixedSize(24, 22)
+        self.btn_reload.setFixedSize(26, 22)
+        self.btn_reload.setIcon(self._make_reload_icon())
         self.btn_reload.setStyleSheet(
-            "QPushButton { background: #21262d; color: #e6edf3; border: 1px solid #30363d; border-radius: 4px; }"
-            "QPushButton:hover { background: #30363d; }"
+            "QPushButton { background: #333; color: #ccc; border: none; border-radius: 4px; padding: 0px; }"
+            "QPushButton:hover { background: #555; color: #fff; }"
         )
-        self.btn_reload.clicked.connect(lambda: self.web.reload())
+        self.btn_reload.clicked.connect(self.reload_chat)
         bar.addWidget(self.btn_reload)
 
         self.btn_cfg = QPushButton("Config")
@@ -220,7 +221,8 @@ class ChatOverlay(QMainWindow):
         self._configure_web_settings(self.web_page)
         self.web.setPage(self.web_page)
         self.web_page.setBackgroundColor(QColor(0, 0, 0, 0))
-        self.web.loadFinished.connect(self._on_load_finished)
+        self.web.loadFinished.connect(self._on_main_load_finished)
+        self.web_page.renderProcessTerminated.connect(self._on_main_render_terminated)
         self.splitter.addWidget(self.web)
 
         self.web2 = QWebEngineView()
@@ -230,7 +232,8 @@ class ChatOverlay(QMainWindow):
         self._configure_web_settings(self.web2_page)
         self.web2.setPage(self.web2_page)
         self.web2_page.setBackgroundColor(QColor(0, 0, 0, 0))
-        self.web2.loadFinished.connect(self._on_load_finished)
+        self.web2.loadFinished.connect(self._on_dual_load_finished)
+        self.web2_page.renderProcessTerminated.connect(self._on_dual_render_terminated)
         self.web2.hide()
         self.splitter.addWidget(self.web2)
 
@@ -344,10 +347,26 @@ class ChatOverlay(QMainWindow):
         self._last_msg_count = 0
         self._last_msg_at = None
         self._connected = False
+        self._main_retry_count = 0
+        self._dual_retry_count = 0
+        self._login_running = False
+
         self._stats_timer = QTimer(self)
         self._stats_timer.setInterval(5000)
         self._stats_timer.timeout.connect(self._refresh_stats)
         self._stats_timer.start()
+
+        # Auto-reconnect / health
+        self._main_retry_timer = QTimer(self)
+        self._main_retry_timer.setSingleShot(True)
+        self._main_retry_timer.timeout.connect(self._retry_main_chat)
+        self._dual_retry_timer = QTimer(self)
+        self._dual_retry_timer.setSingleShot(True)
+        self._dual_retry_timer.timeout.connect(self._retry_dual_chat)
+        self._css_keepalive_timer = QTimer(self)
+        self._css_keepalive_timer.setInterval(15000)
+        self._css_keepalive_timer.timeout.connect(self._inject_css)
+        self._css_keepalive_timer.start()
 
         # Resize state
         self._resize_active = False
@@ -396,7 +415,7 @@ class ChatOverlay(QMainWindow):
         act_login = QAction("Conectar Conta (Login)", self)
         act_login.triggered.connect(self.open_login)
         act_reload = QAction("Recarregar Chat", self)
-        act_reload.triggered.connect(lambda: self.web.reload())
+        act_reload.triggered.connect(self.reload_chat)
         act_quit = QAction("Sair", self)
         act_quit.triggered.connect(self.close_app)
 
@@ -458,6 +477,24 @@ class ChatOverlay(QMainWindow):
                 used.add(vk)
                 user32.RegisterHotKey(None, hk_id, 0, vk)
 
+    def _make_reload_icon(self, size: int = 16, color: str = "#d0d7de") -> QIcon:
+        pm = QPixmap(size, size)
+        pm.fill(QColor(0, 0, 0, 0))
+        painter = QPainter(pm)
+        painter.setRenderHint(QPainter.Antialiasing, True)
+        pen = QPen(QColor(color))
+        pen.setWidthF(1.8)
+        pen.setCapStyle(Qt.RoundCap)
+        painter.setPen(pen)
+        margin = 2
+        rect = QRect(margin, margin, size - margin * 2, size - margin * 2)
+        painter.drawArc(rect, 40 * 16, 280 * 16)
+        # arrow head
+        painter.drawLine(size - 5, 3, size - 3, 5)
+        painter.drawLine(size - 5, 3, size - 7, 5)
+        painter.end()
+        return QIcon(pm)
+
     def _show_osd(self, text: str):
         if not self.cfg.get("show_osd", True):
             return
@@ -482,18 +519,79 @@ class ChatOverlay(QMainWindow):
         if self.cfg.get("dual_enabled", False):
             self.web2_page.runJavaScript(js)
 
-    def _on_load_finished(self, ok: bool):
+    def _on_main_load_finished(self, ok: bool):
         if ok:
             self._connected = True
+            self._main_retry_count = 0
             self._inject_css()
             self._css_timer.start(1500)
         else:
             self._connected = False
-            # Show a clear but non-intrusive hint
             if hasattr(self, '_stats_label'):
-                self._stats_label.setText("● falha ao carregar (verifique canal/URL/login)")
-            self._show_osd("Falha ao carregar chat. Verifique canal/URL/login.")
+                self._stats_label.setText("? reconectando chat...")
+            self._show_osd("Falha ao carregar chat. Tentando reconectar...")
+            self._schedule_main_retry()
         self._update_stats_label()
+
+    def _on_dual_load_finished(self, ok: bool):
+        if not self.cfg.get("dual_enabled", False):
+            return
+        if ok:
+            self._dual_retry_count = 0
+            self._inject_css()
+        else:
+            self._show_osd("Chat secund?rio falhou. Tentando reconectar...")
+            self._schedule_dual_retry()
+
+    def _schedule_main_retry(self):
+        if self._main_retry_timer.isActive():
+            return
+        delay = [5000, 15000, 30000, 60000][min(self._main_retry_count, 3)]
+        self._main_retry_count += 1
+        self._main_retry_timer.start(delay)
+
+    def _schedule_dual_retry(self):
+        if not self.cfg.get("dual_enabled", False):
+            return
+        if self._dual_retry_timer.isActive():
+            return
+        delay = [5000, 15000, 30000, 60000][min(self._dual_retry_count, 3)]
+        self._dual_retry_count += 1
+        self._dual_retry_timer.start(delay)
+
+    def _retry_main_chat(self):
+        if not self.current_url:
+            return
+        self._show_osd("Reconectando chat...")
+        try:
+            self.web.setUrl(QUrl(self.current_url))
+        except Exception:
+            try:
+                self.web.reload()
+            except Exception:
+                pass
+
+    def _retry_dual_chat(self):
+        if not self.cfg.get("dual_enabled", False) or not self.current_url2:
+            return
+        try:
+            self.web2.setUrl(QUrl(self.current_url2))
+        except Exception:
+            try:
+                self.web2.reload()
+            except Exception:
+                pass
+
+    def _on_main_render_terminated(self, termination_status, exit_code):
+        self._connected = False
+        self._show_osd("Chat reiniciando (renderer).")
+        self._schedule_main_retry()
+        self._update_stats_label()
+
+    def _on_dual_render_terminated(self, termination_status, exit_code):
+        if self.cfg.get("dual_enabled", False):
+            self._show_osd("Chat secund?rio reiniciando (renderer).")
+            self._schedule_dual_retry()
 
     def _refresh_stats(self):
         """Poll the chat DOM for approximate message count (best-effort)."""
@@ -546,17 +644,34 @@ class ChatOverlay(QMainWindow):
             return
         import time
         if not self._connected:
-            self._stats_label.setText("● desconectado")
+            if getattr(self, '_main_retry_timer', None) and self._main_retry_timer.isActive():
+                self._stats_label.setText("? reconectando...")
+            else:
+                self._stats_label.setText("? desconectado")
             return
         if self._last_msg_at is None:
-            ago = "—"
+            ago = "--"
         else:
             delta = int(time.time() - self._last_msg_at)
             if delta < 60:
                 ago = f"{delta}s"
             else:
                 ago = f"{delta // 60}m"
-        self._stats_label.setText(f"● conectado | msgs: {self._msg_count} | última: {ago}")
+        self._stats_label.setText(f"? conectado | msgs: {self._msg_count} | ?ltima: {ago}")
+
+    def reload_chat(self):
+        """Manual reconnect/reload for main (and dual when enabled)."""
+        self._main_retry_count = 0
+        self._dual_retry_count = 0
+        self._main_retry_timer.stop()
+        self._dual_retry_timer.stop()
+        self._show_osd("Recarregando chat...")
+        if self.current_url:
+            self.web.setUrl(QUrl(self.current_url))
+        else:
+            self.web.reload()
+        if self.cfg.get("dual_enabled", False) and self.current_url2:
+            self.web2.setUrl(QUrl(self.current_url2))
 
     def apply_config(self, reload_url: bool = False):
         self.setWindowOpacity(self.cfg.get("opacity", 0.95))
@@ -577,6 +692,8 @@ class ChatOverlay(QMainWindow):
 
         new_url = build_chat_url(self.cfg)
         if reload_url or new_url != self.current_url:
+            self._main_retry_count = 0
+            self._main_retry_timer.stop()
             self.current_url = new_url
             self.web.setUrl(QUrl(new_url))
         else:
@@ -588,9 +705,13 @@ class ChatOverlay(QMainWindow):
             self.web2.show()
             new_url2 = build_dual_chat_url(self.cfg)
             if reload_url or new_url2 != self.current_url2:
+                self._dual_retry_count = 0
+                self._dual_retry_timer.stop()
                 self.current_url2 = new_url2
                 self.web2.setUrl(QUrl(new_url2))
         else:
+            self._dual_retry_timer.stop()
+            self._dual_retry_count = 0
             self.web2.hide()
             if self.current_url2:
                 self.current_url2 = ""
@@ -736,6 +857,9 @@ class ChatOverlay(QMainWindow):
 
     def open_login(self):
         """Open Edge WebView2 login window and import session cookies into QtWebEngine."""
+        if getattr(self, "_login_running", False):
+            self._show_osd("Login j? est? em andamento...")
+            return
         plat = self.cfg.get("platform", "Twitch")
         login_urls = {
             "Twitch": "https://www.twitch.tv/login",
@@ -749,10 +873,12 @@ class ChatOverlay(QMainWindow):
         if os.path.exists(cookie_file):
             os.remove(cookie_file)
 
+        self._login_running = True
         self._login_proc = QProcess(self)
         self._login_proc.finished.connect(
             lambda: self._import_login_cookies(cookie_file)
         )
+        self._login_proc.errorOccurred.connect(lambda _e: setattr(self, "_login_running", False))
         if getattr(sys, "frozen", False):
             self._login_proc.start(
                 sys.executable, ["--login-helper", url, cookie_file]
@@ -763,6 +889,7 @@ class ChatOverlay(QMainWindow):
             self._login_proc.start(py_exe, [helper, url, cookie_file])
 
     def _import_login_cookies(self, cookie_file: str):
+        self._login_running = False
         if not os.path.exists(cookie_file):
             return
         try:
@@ -783,10 +910,22 @@ class ChatOverlay(QMainWindow):
                 qc.setExpirationDate(expiry)
                 origin = QUrl(f"https://{domain.lstrip('.')}/")
                 store.setCookie(qc, origin)
-            QTimer.singleShot(400, self.web.reload)
-            self._show_osd("✅ Conta conectada!")
+
+            def _reload_after_login():
+                try:
+                    self.web.reload()
+                except Exception:
+                    pass
+                if self.cfg.get("dual_enabled", False):
+                    try:
+                        self.web2.reload()
+                    except Exception:
+                        pass
+
+            QTimer.singleShot(400, _reload_after_login)
+            self._show_osd("Conta conectada. Recarregando chat...")
         except (OSError, json.JSONDecodeError):
-            pass
+            self._show_osd("Falha ao importar login.")
         finally:
             try:
                 os.remove(cookie_file)
