@@ -546,18 +546,6 @@ def build_injected_css(cfg: dict, interactive: bool = False) -> str:
         }
         """
 
-    shadow_rules = ""
-    if text_shadow:
-        shadow_rules = f"""
-        .chat-line__message,
-        .chat-line__status,
-        yt-live-chat-text-message-renderer,
-        .chat-entry {{
-            text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.98),
-                         0 0 6px rgba(0, 0, 0, 0.88) !important;
-        }}
-        """
-
     # Scanlines effect (CRT/Matrix themes)
     scanlines_css = ""
     if scanlines:
@@ -579,23 +567,33 @@ def build_injected_css(cfg: dict, interactive: bool = False) -> str:
         }
         """
 
-    # Glow effect (Arcade Neon)
-    glow_css = ""
+    # Text effect: glow and soft shadow are mutually exclusive. Emitting both
+    # created overlapping !important text-shadow rules that made text look
+    # doubled/contoured.
+    text_effect_css = ""
     if glow:
-        glow_css = f"""
+        text_effect_css = f"""
         .chat-line__message,
         .chat-line__status,
         .chat-author__display-name,
-        #author-name {{
-            text-shadow: 
-                0 0 5px {author_color},
-                0 0 10px {author_color},
-                0 0 20px {author_color},
-                1px 1px 2px rgba(0,0,0,0.9) !important;
+        #author-name,
+        yt-live-chat-text-message-renderer,
+        .chat-entry {{
+            text-shadow:
+                0 0 4px {author_color},
+                0 0 10px {author_color} !important;
         }}
-        .chat-line__message {{
-            color: {text_color} !important;
-        }}
+        """
+    elif text_shadow:
+        text_effect_css = """
+        .chat-line__message,
+        .chat-line__status,
+        .chat-author__display-name,
+        #author-name,
+        yt-live-chat-text-message-renderer,
+        .chat-entry {
+            text-shadow: 0 0 3px rgba(0, 0, 0, 0.85) !important;
+        }
         """
 
     css = f"""
@@ -645,12 +643,11 @@ def build_injected_css(cfg: dict, interactive: bool = False) -> str:
         }}
         ::-webkit-scrollbar {{ display: none !important; }}
         {scanlines_css}
-        {glow_css}
         {chrome_rules}
         {badge_rules}
         {ts_rules}
         {rewards_rules}
-        {shadow_rules}
+        {text_effect_css}
     """
 
     css_json = json.dumps(css)
