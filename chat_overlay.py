@@ -403,28 +403,6 @@ class ChatOverlay(QMainWindow):
         bot.setContentsMargins(4, 0, 4, 0)
         bot.setSpacing(4)
         
-        # Left corner handle — resize width (←)
-        self._width_left_handle = QLabel("←")
-        self._width_left_handle.setFixedSize(20, 16)
-        self._width_left_handle.setAlignment(Qt.AlignCenter)
-        self._width_left_handle.setStyleSheet("""
-            QLabel {
-                color: #ffcc00;
-                font-size: 11px;
-                font-weight: bold;
-                background: rgba(0, 0, 0, 0.3);
-                border: 1px solid #555;
-                border-radius: 4px;
-            }
-            QLabel:hover {
-                background: rgba(255, 255, 255, 0.25);
-                border-color: #ffcc00;
-            }
-        """)
-        self._width_left_handle.setCursor(Qt.SizeHorCursor)
-        self._width_left_handle.installEventFilter(self)
-        bot.addWidget(self._width_left_handle)
-
         # Connection/message stats (visible when unlocked)
         self._stats_label = QLabel("● ...")
         self._stats_label.setStyleSheet(
@@ -955,7 +933,6 @@ class ChatOverlay(QMainWindow):
         if self.locked:
             self.top_bar.hide()
             self.bottom_bar.hide()
-            self._width_left_handle.hide()
             self._width_right_handle.hide()
             self._height_handle.hide()
             set_click_through(hwnd, True)
@@ -969,10 +946,8 @@ class ChatOverlay(QMainWindow):
             set_click_through(hwnd, False)
             self.top_bar.show()
             self.bottom_bar.show()
-            self._width_left_handle.show()
             self._width_right_handle.show()
             self._height_handle.show()
-            self._width_left_handle.raise_()
             self._width_right_handle.raise_()
             self._height_handle.raise_()
             self._show_osd("🔓 DESTRAVADO — Arraste ou configure")
@@ -992,7 +967,6 @@ class ChatOverlay(QMainWindow):
             # hide bars like locked mode
             self.top_bar.hide()
             self.bottom_bar.hide()
-            self._width_left_handle.hide()
             self._width_right_handle.hide()
             self._height_handle.hide()
             self._save_geometry()
@@ -1004,7 +978,6 @@ class ChatOverlay(QMainWindow):
             # Interactive mode: allow mouse/keyboard input, keep bars hidden
             self.top_bar.hide()
             self.bottom_bar.hide()
-            self._width_left_handle.hide()
             self._width_right_handle.hide()
             self._height_handle.hide()
             set_click_through(hwnd, False)
@@ -1170,8 +1143,6 @@ class ChatOverlay(QMainWindow):
         super().resizeEvent(event)
         # Layout handles positioning automatically via QHBoxLayout with stretches
         # Just ensure they stay on top
-        if hasattr(self, '_width_left_handle') and self._width_left_handle:
-            self._width_left_handle.raise_()
         if hasattr(self, '_width_right_handle') and self._width_right_handle:
             self._width_right_handle.raise_()
         if hasattr(self, '_height_handle') and self._height_handle:
@@ -1193,16 +1164,6 @@ class ChatOverlay(QMainWindow):
                 event.accept()
                 return True
             
-            # Check if click is on left corner handle (width resize from left)
-            if source is self._width_left_handle:
-                self._resize_active = True
-                self._resize_type = "width"
-                self._resize_side = "left"
-                self._resize_start_pos = pos
-                geo = self.geometry()
-                self._resize_start_geo = QRect(geo.x(), geo.y(), geo.width(), geo.height())
-                event.accept()
-                return True
             
             # Check if click is on right corner handle (width resize from right)
             if source is self._width_right_handle:
@@ -1226,30 +1187,14 @@ class ChatOverlay(QMainWindow):
         elif event.type() == QEvent.MouseMove:
             pos = event.globalPosition().toPoint()
             
-            # Active resize - width handle
+            # Active resize - width handle (right side)
             if self._resize_active and self._resize_type == "width":
                 if self._resize_start_pos is not None:
                     dx = pos.x() - self._resize_start_pos.x()
                     geo = self._resize_start_geo
                     min_w = 200
-                    new_w = geo.width() + dx
-                    if new_w >= min_w:
-                        if self._resize_side == "left":
-                            # Resize from left: keep right edge fixed, move left edge
-                            # Dragging left (dx < 0) = window grows left, so x decreases (add negative dx)
-                            # Dragging right (dx > 0) = window shrinks from left, so x increases
-                            new_x = geo.x() + dx
-                            self.setGeometry(new_x, geo.y(), new_w, geo.height())
-                        else:
-                            # Resize from right: keep x fixed, width changes
-                            self.setGeometry(geo.x(), geo.y(), new_w, geo.height())
-                    else:
-                        if self._resize_side == "left":
-                            # At minimum width, right edge is fixed
-                            new_x = geo.x() + geo.width() - min_w
-                            self.setGeometry(new_x, geo.y(), min_w, geo.height())
-                        else:
-                            self.setGeometry(geo.x(), geo.y(), min_w, geo.height())
+                    new_w = max(min_w, geo.width() + dx)
+                    self.setGeometry(geo.x(), geo.y(), new_w, geo.height())
                 event.accept()
                 return True
             
@@ -1276,10 +1221,6 @@ class ChatOverlay(QMainWindow):
             # Update cursor when hovering handles
             if source is self._height_handle:
                 self._height_handle.setCursor(Qt.SizeVerCursor)
-                event.accept()
-                return True
-            if source is self._width_left_handle:
-                self._width_left_handle.setCursor(Qt.SizeHorCursor)
                 event.accept()
                 return True
             if source is self._width_right_handle:
