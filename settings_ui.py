@@ -405,6 +405,10 @@ class SettingsDialog(QDialog):
         self.hide_bots_cb.stateChanged.connect(self._emit_live_preview)
         form.addRow(self.hide_bots_cb)
 
+        self.hide_twitch_rewards_cb = QCheckBox("Ocultar destaques/bits/presentes do topo (Twitch)")
+        self.hide_twitch_rewards_cb.stateChanged.connect(self._emit_live_preview)
+        form.addRow(self.hide_twitch_rewards_cb)
+
         self.ignored_input = QLineEdit()
         self.ignored_input.setPlaceholderText("nightbot, streamelements, moobot")
         form.addRow("Bots ignorados:", self.ignored_input)
@@ -621,6 +625,8 @@ class SettingsDialog(QDialog):
         self.shadow_cb.setChecked(c.get("text_shadow", True))
         self.mentions_cb.setChecked(c.get("highlight_mentions", True))
         self.hide_bots_cb.setChecked(c.get("hide_bots", False))
+        if hasattr(self, 'hide_twitch_rewards_cb'):
+            self.hide_twitch_rewards_cb.setChecked(c.get("hide_twitch_rewards", False))
         self.ignored_input.setText(c.get("ignored_users", "nightbot, streamelements, streamlabs, moobot, fossabot"))
         self.hide_cmds_cb.setChecked(c.get("hide_commands", False))
         self.snd_mention_cb.setChecked(c.get("sound_on_mention", True))
@@ -908,6 +914,8 @@ class SettingsDialog(QDialog):
         self.cfg["text_shadow"] = self.shadow_cb.isChecked()
         self.cfg["highlight_mentions"] = self.mentions_cb.isChecked()
         self.cfg["hide_bots"] = self.hide_bots_cb.isChecked()
+        if hasattr(self, 'hide_twitch_rewards_cb'):
+            self.cfg["hide_twitch_rewards"] = self.hide_twitch_rewards_cb.isChecked()
         self.cfg["ignored_users"] = self.ignored_input.text().strip()
         self.cfg["hide_commands"] = self.hide_cmds_cb.isChecked()
         self.cfg["sound_on_mention"] = self.snd_mention_cb.isChecked()

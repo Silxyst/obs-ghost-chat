@@ -462,6 +462,7 @@ def build_injected_css(cfg: dict, interactive: bool = False) -> str:
     hide_timestamps = cfg.get("hide_timestamps", False)
     hide_bots = cfg.get("hide_bots", False)
     hide_commands = cfg.get("hide_commands", False)
+    hide_twitch_rewards = cfg.get("hide_twitch_rewards", False)
     ignored_raw = cfg.get("ignored_users", "")
     ignored_list = [u.strip().lower() for u in ignored_raw.split(",") if u.strip()]
     text_shadow = cfg.get("text_shadow", True)
@@ -503,6 +504,44 @@ def build_injected_css(cfg: dict, interactive: bool = False) -> str:
         .chat-line__timestamp,
         [data-a-target="chat-timestamp"],
         #timestamp {
+            display: none !important;
+        }
+        """
+
+    rewards_rules = ""
+    if hide_twitch_rewards:
+        rewards_rules = """
+        .channel-leaderboard,
+        [data-test-selector="channel-leaderboard-container"],
+        [data-test-selector="channel-leaderboard"],
+        .community-highlight-stack__card,
+        .community-highlight-stack__scroll-area,
+        .community-highlight-stack__scroll-area--disable,
+        [data-a-target="pinned-cheer-v2"],
+        [data-test-selector="paid-pinned-chat-message-list"],
+        [data-test-selector="paid-pinned-chat-message"],
+        .paid-pinned-chat-message-list,
+        .paid-pinned-chat-message-content-wrapper,
+        [class*="paid-pinned-chat-message"],
+        [data-a-target="chat-gift-card"],
+        .chat-room__notifications,
+        [data-test-selector="user-notice-line"] .pinned-cheer-v2,
+        div[class*="ChannelLeaderboard"],
+        div[class*="BitsLeaderboard"],
+        div[class*="HypeTrain"],
+        div[class*="HypeChat"],
+        div[class*="community-highlight"],
+        div[class*="CommunityHighlight"],
+        div[class*="pinned-cheer"],
+        div[class*="PinnedCheer"],
+        div[class*="GiftCard"],
+        div[class*="one-tap-store"],
+        div[class*="OneTapStore"],
+        [class*="channelLeaderboardHeader"],
+        button[aria-label*="Leaderboard"],
+        button[aria-label*="leaderboard"],
+        [data-a-target="bits-card"],
+        [data-a-target="community-points-summary"] {
             display: none !important;
         }
         """
@@ -610,6 +649,7 @@ def build_injected_css(cfg: dict, interactive: bool = False) -> str:
         {chrome_rules}
         {badge_rules}
         {ts_rules}
+        {rewards_rules}
         {shadow_rules}
     """
 
@@ -621,6 +661,7 @@ def build_injected_css(cfg: dict, interactive: bool = False) -> str:
     cmd_flag = "true" if hide_commands else "false"
     snd_mention_flag = "true" if sound_mention else "false"
     snd_msg_flag = "true" if sound_msg else "false"
+    rewards_flag = "true" if hide_twitch_rewards else "false"
 
     return f"""
     (function() {{
@@ -633,9 +674,41 @@ def build_injected_css(cfg: dict, interactive: bool = False) -> str:
         const HIDE_CMDS = {cmd_flag};
         const SND_MENTION = {snd_mention_flag};
         const SND_MSG = {snd_msg_flag};
+        const HIDE_REWARDS = {rewards_flag};
         const FADE_MS = {fade_ms};
 
         if (!window.__obsGhostBootTs) window.__obsGhostBootTs = Date.now();
+
+        // Twitch's gift/bits "channel leaderboard" banner (arrows + CTA).
+        // Uses structural selectors (class prefixes + aria labels) that survive
+        // Twitch's hashed CSS class names and locale changes.
+        function hideRewards() {{
+            if (!HIDE_REWARDS) return;
+            const headers = document.querySelectorAll(
+                '[class*="channelLeaderboardHeader"]'
+            );
+            for (const h of headers) {{
+                let target = h;
+                // Walk up to the wrapper that also holds the prev/next arrows
+                for (let i = 0; i < 8 && target.parentElement; i++) {{
+                    const p = target.parentElement;
+                    const arrows = p.querySelectorAll(
+                        'button[aria-label*="Leaderboard"], button[aria-label*="leaderboard"]'
+                    );
+                    if (arrows.length > 0) {{ target = p; break; }}
+                    target = p;
+                }}
+                target.style.setProperty('display', 'none', 'important');
+            }}
+            // Any leftover arrows / CTA buttons (defensive, locale-independent)
+            const extras = document.querySelectorAll(
+                'button[aria-label*="Leaderboard"], button[aria-label*="leaderboard"], '
+                + '[class*="channelLeaderboardHeader"] button'
+            );
+            for (const el of extras) {{
+                el.style.setProperty('display', 'none', 'important');
+            }}
+        }}
 
         function ensureStyle() {{
             const target = document.head || document.documentElement;
@@ -715,6 +788,7 @@ def build_injected_css(cfg: dict, interactive: bool = False) -> str:
 
         ensureStyle();
         processMessages(document);
+        hideRewards();
 
         window.__obsGhostFadeEnabled = AUTO_FADE;
         window.__obsGhostFadeMs = FADE_MS;
@@ -722,6 +796,7 @@ def build_injected_css(cfg: dict, interactive: bool = False) -> str:
         if (!window.__obsGhostObserver) {{
             const observer = new MutationObserver((mutations) => {{
                 ensureStyle();
+                hideRewards();
                 for (const m of mutations) {{
                     for (const node of m.addedNodes) {{
                         if (node.nodeType === 1) processMessages(node);

@@ -95,6 +95,7 @@ DEFAULT_CONFIG = {
     "hide_timestamps": False,
     "hide_bots": False,
     "hide_commands": False,
+    "hide_twitch_rewards": False,
     "ignored_users": "nightbot, streamelements, streamlabs, moobot, fossabot",
     "highlight_mentions": True,
     "sound_on_mention": True,
