@@ -130,6 +130,35 @@ def detect_obs_twitch_channel() -> str | None:
     return None
 
 
+OFFICIAL_RELEASE_URL = "https://github.com/Silxyst/obs-ghost-chat/releases/latest"
+ALLOWED_URL_SCHEMES = ("https://", "http://")
+
+
+def normalize_custom_url(url: str) -> str:
+    """Normalize and validate a user-provided URL (http/https only)."""
+    cleaned = (url or "").strip()
+    if not cleaned:
+        return ""
+    lowered = cleaned.lower()
+    if lowered.startswith(("javascript:", "data:", "file:", "vbscript:")):
+        return ""
+    if not lowered.startswith(ALLOWED_URL_SCHEMES):
+        # Allow users to paste domain without scheme; default to https.
+        if "." in cleaned and " " not in cleaned:
+            cleaned = "https://" + cleaned
+            lowered = cleaned.lower()
+        else:
+            return ""
+    return cleaned
+
+
+def is_safe_url(url: str) -> bool:
+    cleaned = (url or "").strip().lower()
+    return cleaned.startswith(ALLOWED_URL_SCHEMES) and not cleaned.startswith(
+        ("javascript:", "data:", "file:", "vbscript:")
+    )
+
+
 def _build_url_for(platform: str, channel: str, custom: str) -> str:
     """Build the popout chat URL for a given platform/channel tuple."""
     ch_clean = (channel or "").strip()
@@ -150,7 +179,8 @@ def _build_url_for(platform: str, channel: str, custom: str) -> str:
     if platform == "Kick":
         ch = ch_clean.lstrip("@").split("/")[-1]
         return f"https://kick.com/popout/{ch}/chat"
-    return custom_clean or "https://www.twitch.tv/popout/twitch/chat?popout="
+    safe_custom = normalize_custom_url(custom_clean)
+    return safe_custom or "https://www.twitch.tv/popout/twitch/chat?popout="
 
 
 def build_chat_url(cfg: dict) -> str:

@@ -690,7 +690,7 @@ class SettingsDialog(QDialog):
 
     def _test_chat_url(self):
         """Validate/build the chat URL and show a clear result."""
-        from overlay_core import build_chat_url
+        from overlay_core import build_chat_url, normalize_custom_url
         cfg = self.get_config()
         plat = cfg.get("platform", "Twitch")
         url = build_chat_url(cfg)
@@ -709,10 +709,20 @@ class SettingsDialog(QDialog):
         if plat == "Kick" and not ch:
             QMessageBox.warning(self, "Canal ausente", "Informe o nome do canal da Kick.")
             return
-        if plat == "URL Customizada" and not custom:
-            QMessageBox.warning(self, "URL ausente", "Informe a URL completa do chat.")
+        if plat == "URL Customizada":
+            if not custom:
+                QMessageBox.warning(self, "URL ausente", "Informe a URL completa do chat.")
+                return
+            normalized = normalize_custom_url(custom)
+            if not normalized:
+                QMessageBox.warning(self, "URL não permitida", "Use apenas URLs http(s) válidas. Esquemas como file:/javascript:/data: são bloqueados.")
+                return
+            if normalized.lower().startswith("http://"):
+                QMessageBox.warning(self, "URL insegura", "Prefira HTTPS. URLs http:// podem expor dados em redes inseguras.\n\nURL: " + normalized)
+                return
+            QMessageBox.information(self, "URL validada", f"Plataforma: {plat}\nURL segura detectada:\n{normalized}")
             return
-        QMessageBox.information(self, "URL do chat", f"Plataforma: {plat}\n\nURL gerada:\n{url}\n\nSe o chat não carregar, confirme se o canal está ao vivo/correto e se a plataforma exige login.")
+        QMessageBox.information(self, "URL validada", f"Plataforma: {plat}\nURL gerada:\n{url}")
 
 
     def _on_dual_platform_change(self, plat: str):

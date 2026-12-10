@@ -274,6 +274,18 @@ obs-ghost-chat/
 └── LICENSE                 # Licença MIT
 ```
 
+## ?? Seguran?a e download oficial
+
+- **Baixe apenas do canal oficial:** [GitHub Releases](https://github.com/Silxyst/obs-ghost-chat/releases/latest).
+- **Verifique integridade (SHA256):** cada release deve publicar o hash do `OBSGhostChat.exe`.
+  ```powershell
+  Get-FileHash -Algorithm SHA256 .\OBSGhostChat.exe
+  ```
+- **Evite c?pias n?o oficiais/reuploads:** podem conter malware ou modifica??es (anti-pirataria/falsifica??o).
+- **Dados sens?veis locais:** `config.json` e `profile_data/` (cookies/sess?o) ficam no PC do usu?rio. N?o compartilhe esses arquivos.
+- **URLs customizadas:** use apenas `https://` confi?vel (o app bloqueia esquemas perigosos como `file:`/`javascript:`/`data:`).
+- Guia completo: [`docs/SECURITY.md`](docs/SECURITY.md).
+
 ## 🛠️ Solução de problemas
 
 <details>

@@ -26,7 +26,14 @@ def _extract_cookies(window) -> list[dict]:
     return items
 
 
+def _is_safe_login_url(url: str) -> bool:
+    clean = (url or "").strip().lower()
+    return clean.startswith(("https://", "http://")) and not clean.startswith(("file:", "javascript:", "data:"))
+
+
 def run_login(url: str, out_path: str) -> None:
+    if not _is_safe_login_url(url):
+        raise ValueError("URL de login inválida")
     stop_event = threading.Event()
 
     window = webview.create_window(
