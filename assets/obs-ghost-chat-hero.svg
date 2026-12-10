@@ -1,50 +1,52 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="675" viewBox="0 0 1200 675" fill="none">
-  <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1200" y2="675" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#090B18"/><stop offset="1" stop-color="#17142B"/>
-    </linearGradient>
-    <linearGradient id="game" x1="120" y1="100" x2="1080" y2="550" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#172C50"/><stop offset="1" stop-color="#07101F"/>
-    </linearGradient>
-    <linearGradient id="panel" x1="790" y1="190" x2="1040" y2="520" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#7C3AED" stop-opacity=".72"/><stop offset="1" stop-color="#1A1B35" stop-opacity=".92"/>
-    </linearGradient>
-    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="10" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
-  </defs>
-  <rect width="1200" height="675" rx="28" fill="url(#bg)"/>
-  <circle cx="1080" cy="70" r="220" fill="#7C3AED" opacity=".12"/><circle cx="120" cy="620" r="260" fill="#22D3EE" opacity=".07"/>
-  <text x="52" y="62" fill="#C4B5FD" font-family="Segoe UI,Arial,sans-serif" font-size="18" font-weight="700" letter-spacing="3">OBS GHOST CHAT</text>
-  <text x="52" y="98" fill="#F8FAFC" font-family="Segoe UI,Arial,sans-serif" font-size="28" font-weight="700">CHAT AO VIVO SOBRE O JOGO</text>
-
-  <rect x="52" y="132" width="1096" height="488" rx="18" fill="url(#game)" stroke="#334155" stroke-width="2"/>
-  <rect x="52" y="132" width="1096" height="488" rx="18" fill="#020617" opacity=".12"/>
-  <circle cx="600" cy="376" r="106" fill="#111827" stroke="#475569" stroke-width="3"/>
-  <circle cx="600" cy="376" r="64" fill="#1F2937"/><path d="M600 292c-18 0-34 8-45 20l-67 75c-18 20-4 51 23 51h178c27 0 41-31 23-51l-67-75c-11-12-27-20-45-20Z" fill="#334155" opacity=".58"/>
-  <rect x="578" y="346" width="44" height="44" rx="12" fill="#22D3EE" opacity=".85"/><path d="M590 359h20v18h-20z" fill="#08121D"/><circle cx="600" cy="368" r="5" fill="#22D3EE"/>
-  <path d="M130 515c95-72 169-71 250-20 75 47 139 49 211 7 91-53 186-52 278 17 70 53 150 51 229-11v112H52V538c27-13 53-21 78-23Z" fill="#0B1324"/>
-  <path d="M52 554c111-27 213-22 304 13 76 29 144 30 207 2 101-45 186-39 265 12 83 53 189 48 320-17v56H52v-66Z" fill="#111827" opacity=".86"/>
-
-  <g filter="url(#glow)">
-    <rect x="790" y="190" width="302" height="356" rx="16" fill="url(#panel)" stroke="#A78BFA" stroke-width="2"/>
-  </g>
-  <rect x="806" y="206" width="270" height="36" rx="10" fill="#090C1A" fill-opacity=".88"/>
-  <circle cx="824" cy="224" r="5" fill="#A78BFA"/><text x="838" y="230" fill="#EDE9FE" font-family="Segoe UI,Arial,sans-serif" font-size="13" font-weight="700">LIVE CHAT</text>
-  <circle cx="1058" cy="224" r="5" fill="#22C55E"/>
-
-  <g font-family="Segoe UI,Arial,sans-serif">
-    <rect x="806" y="258" width="270" height="82" rx="10" fill="#090C1A" fill-opacity=".62"/>
-    <circle cx="833" cy="287" r="16" fill="#9147FF"/><text x="825" y="292" fill="#fff" font-size="12" font-weight="700">V</text>
-    <text x="858" y="284" fill="#C4B5FD" font-size="13" font-weight="700">vortexlive</text><text x="858" y="303" fill="#F8FAFC" font-size="14">Que jogada! 👻</text>
-    <rect x="806" y="348" width="270" height="82" rx="10" fill="#090C1A" fill-opacity=".62"/>
-    <circle cx="833" cy="377" r="16" fill="#22D3EE"/><text x="825" y="382" fill="#082F49" font-size="12" font-weight="700">K</text>
-    <text x="858" y="374" fill="#67E8F9" font-size="13" font-weight="700">kaiogame</text><text x="858" y="393" fill="#F8FAFC" font-size="14">Overlay perfeito 🔥</text>
-    <rect x="806" y="438" width="270" height="82" rx="10" fill="#090C1A" fill-opacity=".62"/>
-    <circle cx="833" cy="467" r="16" fill="#F43F5E"/><text x="825" y="472" fill="#fff" font-size="12" font-weight="700">M</text>
-    <text x="858" y="464" fill="#FDA4AF" font-size="13" font-weight="700">moonchat</text><text x="858" y="483" fill="#F8FAFC" font-size="14">Não aparece no OBS!</text>
-  </g>
-
-  <rect x="72" y="150" width="132" height="34" rx="17" fill="#09111F" stroke="#22D3EE" stroke-opacity=".55"/>
-  <circle cx="91" cy="167" r="6" fill="#22D3EE"/><text x="106" y="172" fill="#CFFAFE" font-family="Segoe UI,Arial,sans-serif" font-size="12" font-weight="700">JOGO EM FOCO</text>
-  <rect x="474" y="572" width="252" height="32" rx="16" fill="#090C1A" fill-opacity=".94" stroke="#334155"/>
-  <text x="600" y="593" text-anchor="middle" fill="#CBD5E1" font-family="Segoe UI,Arial,sans-serif" font-size="12" font-weight="700">F8  TRAVAR  •  F9  OCULTAR  •  F10  INTERAGIR</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="680" viewBox="0 0 1200 680" role="img" aria-labelledby="title desc">
+<title id="title">OBS Ghost Chat — live overlay</title><desc id="desc">Ilustração animada de um jogo com um overlay de chat flutuante.</desc>
+<defs>
+ <linearGradient id="bg" x2="1" y2="1"><stop stop-color="#080d1b"/><stop offset=".55" stop-color="#11152d"/><stop offset="1" stop-color="#21133a"/></linearGradient>
+ <linearGradient id="world" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#183653"/><stop offset=".55" stop-color="#101d35"/><stop offset="1" stop-color="#090e1c"/></linearGradient>
+ <linearGradient id="glass" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#29204b" stop-opacity=".96"/><stop offset="1" stop-color="#0a1427" stop-opacity=".96"/></linearGradient>
+ <linearGradient id="cyan"><stop stop-color="#22d3ee"/><stop offset="1" stop-color="#818cf8"/></linearGradient>
+ <filter id="glow"><feGaussianBlur stdDeviation="9" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+ <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur in="SourceAlpha" stdDeviation="12"/><feOffset dy="8"/><feComponentTransfer><feFuncA type="linear" slope=".45"/></feComponentTransfer><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+ <style>
+ .float{animation:float 5s ease-in-out infinite}.float2{animation:float 6s ease-in-out -2s infinite}
+ .pulse{animation:pulse 2s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
+ .msg{animation:arrive 7s ease-in-out infinite}.msg2{animation:arrive 7s ease-in-out -2.3s infinite}.msg3{animation:arrive 7s ease-in-out -4.6s infinite}
+ .scan{animation:scan 8s linear infinite}
+ @keyframes float{0%,100%{transform:translateY(0)}50%{transform:translateY(-9px)}}
+ @keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.55;transform:scale(1.28)}}
+ @keyframes arrive{0%,8%{opacity:0;transform:translateX(12px)}18%,78%{opacity:1;transform:translateX(0)}90%,100%{opacity:0;transform:translateX(-8px)}}
+ @keyframes scan{0%{transform:translateY(-430px)}100%{transform:translateY(430px)}}
+ @media(prefers-reduced-motion:reduce){*{animation:none!important}}
+ </style>
+</defs>
+<rect width="1200" height="680" rx="30" fill="url(#bg)"/>
+<circle cx="1060" cy="80" r="230" fill="#8b5cf6" opacity=".09"/><circle cx="80" cy="600" r="250" fill="#22d3ee" opacity=".07"/>
+<g fill="#a5f3fc"><circle cx="104" cy="150" r="2" opacity=".6"/><circle cx="280" cy="205" r="1.5" opacity=".5"/><circle cx="1090" cy="550" r="2" opacity=".5"/><circle cx="950" cy="130" r="1.5" opacity=".7"/></g>
+<text x="58" y="66" fill="#a5b4fc" font-family="Segoe UI,Arial,sans-serif" font-size="16" font-weight="800" letter-spacing="4">SILXYST  /  DESKTOP OVERLAY</text>
+<text x="58" y="111" fill="#f8fafc" font-family="Segoe UI,Arial,sans-serif" font-size="34" font-weight="800">OBS GHOST CHAT</text>
+<text x="58" y="140" fill="#94a3b8" font-family="Segoe UI,Arial,sans-serif" font-size="16">Seu chat. Seu jogo. Seu foco.</text>
+<rect x="42" y="174" width="1116" height="456" rx="24" fill="url(#world)" stroke="#334155" stroke-width="2"/>
+<path d="M42 470Q200 350 365 450T690 440T1158 420V630H42Z" fill="#0b1729"/>
+<path d="M42 520Q240 410 420 510T790 485T1158 475V630H42Z" fill="#0d2030"/>
+<path d="M42 570Q240 510 420 555T800 540T1158 525V630H42Z" fill="#10283a"/>
+<g opacity=".35" stroke="#67e8f9"><path d="M120 174v456M180 174v456M240 174v456M300 174v456M360 174v456M420 174v456M480 174v456M540 174v456M600 174v456M660 174v456M720 174v456M780 174v456M840 174v456M900 174v456M960 174v456M1020 174v456M1080 174v456" opacity=".06"/></g>
+<g class="float" transform="translate(290 320)">
+ <circle cx="0" cy="0" r="104" fill="#22d3ee" opacity=".08" filter="url(#glow)"/>
+ <path d="M0-82c-43 0-76 34-76 77v63c0 14 12 26 26 26h100c14 0 26-12 26-26v-63C76-48 43-82 0-82Z" fill="#172a43" stroke="#67e8f9" stroke-width="2" opacity=".95"/>
+ <path d="M-35-8q12-16 24 0M11-8q12-16 24 0" fill="none" stroke="#dbeafe" stroke-width="6" stroke-linecap="round"/>
+ <path d="M-18 26q18 16 36 0" fill="none" stroke="#22d3ee" stroke-width="4" stroke-linecap="round"/>
+ <path d="M-76 15l-28 30 28-2M76 15l28 30-28-2" fill="#172a43" stroke="#67e8f9" stroke-width="2"/>
+</g>
+<g transform="translate(78 198)"><rect width="154" height="34" rx="17" fill="#071827" stroke="#22d3ee" stroke-opacity=".6"/><circle cx="19" cy="17" r="5" fill="#34d399" class="pulse"/><text x="34" y="22" fill="#cffafe" font-family="Segoe UI,Arial,sans-serif" font-size="12" font-weight="800" letter-spacing="1">GAMEPLAY LIVE</text></g>
+<g class="float2" filter="url(#shadow)">
+ <rect x="740" y="205" width="365" height="370" rx="22" fill="url(#glass)" stroke="#8b5cf6" stroke-width="1.8"/>
+ <rect x="756" y="221" width="333" height="48" rx="13" fill="#080e1d" stroke="#334155"/>
+ <circle cx="778" cy="245" r="6" fill="#34d399" class="pulse"/><text x="796" y="250" fill="#f5f3ff" font-family="Segoe UI,Arial,sans-serif" font-size="14" font-weight="800" letter-spacing="1">LIVE CHAT</text>
+ <text x="1065" y="250" fill="#94a3b8" font-family="Segoe UI,Arial,sans-serif" font-size="11" text-anchor="end">03 online</text>
+ <g class="msg"><rect x="756" y="286" width="333" height="74" rx="12" fill="#111a31"/><circle cx="783" cy="313" r="15" fill="#7c3aed"/><text x="783" y="318" fill="#fff" text-anchor="middle" font-family="Arial" font-size="12" font-weight="700">V</text><text x="808" y="310" fill="#c4b5fd" font-family="Segoe UI,Arial" font-size="13" font-weight="700">vortexlive</text><text x="808" y="336" fill="#f8fafc" font-family="Segoe UI,Arial" font-size="15">Que jogada absurda! 👻</text></g>
+ <g class="msg2"><rect x="756" y="372" width="333" height="74" rx="12" fill="#111a31"/><circle cx="783" cy="399" r="15" fill="#0891b2"/><text x="783" y="404" fill="#fff" text-anchor="middle" font-family="Arial" font-size="12" font-weight="700">K</text><text x="808" y="396" fill="#67e8f9" font-family="Segoe UI,Arial" font-size="13" font-weight="700">kaiogame</text><text x="808" y="422" fill="#f8fafc" font-family="Segoe UI,Arial" font-size="15">Esse overlay ficou clean!</text></g>
+ <g class="msg3"><rect x="756" y="458" width="333" height="74" rx="12" fill="#111a31"/><circle cx="783" cy="485" r="15" fill="#be185d"/><text x="783" y="490" fill="#fff" text-anchor="middle" font-family="Arial" font-size="12" font-weight="700">M</text><text x="808" y="482" fill="#f9a8d4" font-family="Segoe UI,Arial" font-size="13" font-weight="700">moonchat</text><text x="808" y="508" fill="#f8fafc" font-family="Segoe UI,Arial" font-size="15">Bora pra próxima partida!</text></g>
+</g>
+<rect x="58" y="584" width="450" height="28" rx="14" fill="#080e1d" stroke="#334155"/><text x="283" y="603" fill="#cbd5e1" text-anchor="middle" font-family="Segoe UI,Arial" font-size="11" font-weight="700" letter-spacing="1">F8  LOCK  ·  F9  HIDE  ·  F10  INTERACT</text>
+<path class="scan" d="M44 0H1156" stroke="#67e8f9" stroke-width="2" opacity=".12"/>
 </svg>
