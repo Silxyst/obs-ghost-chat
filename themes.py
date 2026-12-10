@@ -677,13 +677,52 @@ def build_injected_css(cfg: dict, interactive: bool = False) -> str:
         const HIDE_REWARDS = {rewards_flag};
         const FADE_MS = {fade_ms};
 
+        // The MutationObserver is registered once (first injection) and its
+        // callback closes over that invocation's constants. Publish every
+        // dynamic setting in a global so the long-lived observer always uses
+        // the latest injected config (live preview / settings changes).
+        window.__obsGhostCfg = {{
+            CSS: CSS_TEXT,
+            CHANNEL: CHANNEL,
+            IGNORED: IGNORED,
+            HIGHLIGHT: HIGHLIGHT,
+            AUTO_FADE: AUTO_FADE,
+            HIDE_CMDS: HIDE_CMDS,
+            SND_MENTION: SND_MENTION,
+            SND_MSG: SND_MSG,
+            HIDE_REWARDS: HIDE_REWARDS,
+            FADE_MS: FADE_MS
+        }};
+
         if (!window.__obsGhostBootTs) window.__obsGhostBootTs = Date.now();
 
         // Twitch's gift/bits "channel leaderboard" banner (arrows + CTA).
         // Uses structural selectors (class prefixes + aria labels) that survive
         // Twitch's hashed CSS class names and locale changes.
+        if (!window.__obsGhostHiddenRewards) window.__obsGhostHiddenRewards = [];
+
+        function hideRewardEl(el) {{
+            if (!el || !el.style) return;
+            el.style.setProperty('display', 'none', 'important');
+            if (window.__obsGhostHiddenRewards.indexOf(el) === -1) {{
+                window.__obsGhostHiddenRewards.push(el);
+            }}
+        }}
+
         function hideRewards() {{
-            if (!HIDE_REWARDS) return;
+            const cfg = window.__obsGhostCfg;
+            const enabled = cfg ? cfg.HIDE_REWARDS : HIDE_REWARDS;
+            if (!enabled) {{
+                // Live preview can turn the option off: restore anything hidden
+                // by a previous injection.
+                for (const el of window.__obsGhostHiddenRewards) {{
+                    if (el && el.style && el.style.getPropertyPriority('display') === 'important') {{
+                        el.style.removeProperty('display');
+                    }}
+                }}
+                window.__obsGhostHiddenRewards = [];
+                return;
+            }}
             const headers = document.querySelectorAll(
                 '[class*="channelLeaderboardHeader"]'
             );
@@ -698,7 +737,7 @@ def build_injected_css(cfg: dict, interactive: bool = False) -> str:
                     if (arrows.length > 0) {{ target = p; break; }}
                     target = p;
                 }}
-                target.style.setProperty('display', 'none', 'important');
+                hideRewardEl(target);
             }}
             // Any leftover arrows / CTA buttons (defensive, locale-independent)
             const extras = document.querySelectorAll(
@@ -706,7 +745,7 @@ def build_injected_css(cfg: dict, interactive: bool = False) -> str:
                 + '[class*="channelLeaderboardHeader"] button'
             );
             for (const el of extras) {{
-                el.style.setProperty('display', 'none', 'important');
+                hideRewardEl(el);
             }}
         }}
 
@@ -719,14 +758,21 @@ def build_injected_css(cfg: dict, interactive: bool = False) -> str:
                 style.id = STYLE_ID;
                 target.appendChild(style);
             }}
-            if (style.textContent !== CSS_TEXT) {{
-                style.textContent = CSS_TEXT;
+            const cfg = window.__obsGhostCfg;
+            const css = cfg ? cfg.CSS : CSS_TEXT;
+            if (style.textContent !== css) {{
+                style.textContent = css;
             }}
         }}
 
         function processMessages(root) {{
             if (!root || !root.querySelectorAll) return;
-            const targetKey = (HIGHLIGHT && CHANNEL) ? CHANNEL : '';
+            const cfg = window.__obsGhostCfg || {{
+                HIGHLIGHT: HIGHLIGHT, CHANNEL: CHANNEL, IGNORED: IGNORED,
+                HIDE_CMDS: HIDE_CMDS, SND_MENTION: SND_MENTION,
+                SND_MSG: SND_MSG, AUTO_FADE: AUTO_FADE
+            }};
+            const targetKey = (cfg.HIGHLIGHT && cfg.CHANNEL) ? cfg.CHANNEL : '';
             const needle = targetKey ? ('@' + targetKey) : '';
             const now = Date.now();
             const readyForSound = (now - window.__obsGhostBootTs) > 3500;
@@ -741,12 +787,13 @@ def build_injected_css(cfg: dict, interactive: bool = False) -> str:
 
                 // Bot & !command filter
                 let hidden = false;
-                if (IGNORED.size > 0) {{
+                const ignored = cfg.IGNORED || IGNORED;
+                if (ignored.size > 0) {{
                     const authorEl = el.querySelector('.chat-author__display-name, #author-name');
                     const author = (authorEl ? authorEl.textContent : '').trim().toLowerCase();
-                    if (author && IGNORED.has(author)) hidden = true;
+                    if (author && ignored.has(author)) hidden = true;
                 }}
-                if (!hidden && HIDE_CMDS) {{
+                if (!hidden && cfg.HIDE_CMDS) {{
                     const bodyEl = el.querySelector('.text-fragment, #message');
                     const bodyTxt = (bodyEl ? bodyEl.textContent : '').trim();
                     if (bodyTxt.startsWith('!')) hidden = true;
@@ -763,13 +810,13 @@ def build_injected_css(cfg: dict, interactive: bool = False) -> str:
                     }}
                 }}
                 if (isNew && readyForSound && !hidden) {{
-                    if (SND_MENTION && isMention) {{
+                    if (cfg.SND_MENTION && isMention) {{
                         console.debug('__OBS_GHOST_EVT__:mention');
-                    }} else if (SND_MSG) {{
+                    }} else if (cfg.SND_MSG) {{
                         console.debug('__OBS_GHOST_EVT__:msg');
                     }}
                 }}
-                if (!AUTO_FADE) {{
+                if (!cfg.AUTO_FADE) {{
                     el.classList.remove('obs-ghost-faded');
                 }}
             }}
