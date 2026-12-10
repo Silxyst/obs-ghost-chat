@@ -193,12 +193,14 @@ class SettingsDialog(QDialog):
         self.platform_cb = QComboBox()
         self.platform_cb.addItems(["Twitch", "YouTube", "Kick", "URL Customizada"])
         self.platform_cb.currentTextChanged.connect(self._on_platform_change)
+        self.platform_cb.currentTextChanged.connect(lambda _: self._emit_live_preview())
         form.addRow("Plataforma:", self.platform_cb)
 
         ch_row = QHBoxLayout()
         self.channel_input = QLineEdit()
         self.channel_input.setPlaceholderText("Nome do canal ou ID/link da live")
         self.channel_input.textChanged.connect(self._auto_detect_platform_from_text)
+        self.channel_input.textChanged.connect(lambda _: self._emit_live_preview())
         self.btn_detect = QPushButton("Detectar do OBS")
         self.btn_detect.clicked.connect(self._detect_obs)
         self.btn_test_url = QPushButton("Testar URL")
@@ -211,6 +213,7 @@ class SettingsDialog(QDialog):
 
         self.custom_input = QLineEdit()
         self.custom_input.setPlaceholderText("https://...")
+        self.custom_input.textChanged.connect(lambda _: self._emit_live_preview())
         self.lbl_custom = QLabel("URL Completa:")
         form.addRow(self.lbl_custom, self.custom_input)
 
@@ -224,25 +227,30 @@ class SettingsDialog(QDialog):
         dual_form = QFormLayout(grp_dual)
 
         self.dual_enabled_cb = QCheckBox("Ativar segundo chat (juntar 2 canais na mesma tela)")
+        self.dual_enabled_cb.stateChanged.connect(lambda _: self._emit_live_preview())
         dual_form.addRow(self.dual_enabled_cb)
 
         self.dual_layout_cb = QComboBox()
         self.dual_layout_cb.addItem("Empilhado (Em cima / Embaixo)", "vertical")
         self.dual_layout_cb.addItem("Lado a Lado (Esquerda / Direita)", "horizontal")
+        self.dual_layout_cb.currentIndexChanged.connect(lambda _: self._emit_live_preview())
         dual_form.addRow("Divisão:", self.dual_layout_cb)
 
         self.dual_plat_cb = QComboBox()
         self.dual_plat_cb.addItems(["Twitch", "YouTube", "Kick", "URL Customizada"])
         self.dual_plat_cb.currentTextChanged.connect(self._on_dual_platform_change)
+        self.dual_plat_cb.currentTextChanged.connect(lambda _: self._emit_live_preview())
         dual_form.addRow("Plataforma 2:", self.dual_plat_cb)
 
         self.dual_channel_input = QLineEdit()
         self.dual_channel_input.setPlaceholderText("Canal ou ID da live do amigo")
+        self.dual_channel_input.textChanged.connect(lambda _: self._emit_live_preview())
         self.lbl_dual_ch = QLabel("Canal / ID 2:")
         dual_form.addRow(self.lbl_dual_ch, self.dual_channel_input)
 
         self.dual_custom_input = QLineEdit()
         self.dual_custom_input.setPlaceholderText("https://...")
+        self.dual_custom_input.textChanged.connect(lambda _: self._emit_live_preview())
         self.lbl_dual_custom = QLabel("URL Completa 2:")
         dual_form.addRow(self.lbl_dual_custom, self.dual_custom_input)
 

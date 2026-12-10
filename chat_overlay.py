@@ -482,6 +482,11 @@ class ChatOverlay(QMainWindow):
         self._css_timer.setSingleShot(True)
         self._css_timer.timeout.connect(self._inject_css)
 
+        # Debounced auto-reload while the settings dialog previews chat-source changes
+        self._preview_reload_timer = QTimer(self)
+        self._preview_reload_timer.setSingleShot(True)
+        self._preview_reload_timer.timeout.connect(self._on_preview_reload)
+
         # Connection/message stats
         self._msg_count = 0
         self._last_msg_count = 0
@@ -925,6 +930,23 @@ class ChatOverlay(QMainWindow):
         
         self._inject_css()
 
+        # Settings that need a fresh page (channel/platform/URL/dual) reload
+        # automatically shortly after the user stops editing — no Save needed.
+        try:
+            new_url = build_chat_url(self.cfg)
+            new_url2 = build_dual_chat_url(self.cfg) if dual_on else ""
+        except Exception:
+            return
+        if new_url != self.current_url or new_url2 != self.current_url2:
+            self._preview_reload_timer.start(700)
+        else:
+            self._preview_reload_timer.stop()
+
+    def _on_preview_reload(self):
+        """Apply the previewed chat-source changes after a short idle delay."""
+        self._show_osd("Recarregando chat...")
+        self.apply_config(reload_url=True)
+
     def toggle_lock(self):
         self.locked = not self.locked
         self.interactive = False
@@ -1121,6 +1143,7 @@ class ChatOverlay(QMainWindow):
             update_callback=self.open_update_dialog,
         )
         if dlg.exec() == QDialog.Accepted:
+            self._preview_reload_timer.stop()
             self.cfg = dlg.get_config()
             self._save_geometry()
             save_config(self.cfg)
