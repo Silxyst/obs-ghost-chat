@@ -268,7 +268,15 @@ class ChatOverlay(QMainWindow):
         self._width_left_handle.setCursor(Qt.SizeHorCursor)
         self._width_left_handle.installEventFilter(self)
         bot.addWidget(self._width_left_handle)
-        
+
+        # Connection/message stats (visible when unlocked)
+        self._stats_label = QLabel("● ...")
+        self._stats_label.setStyleSheet(
+            "color: #9da7b3; font-size: 9px; background: transparent; border: none;"
+        )
+        self._stats_label.setFixedHeight(16)
+        bot.addWidget(self._stats_label)
+
         bot.addStretch()
         
         # Height resize handle (centered)
@@ -330,6 +338,16 @@ class ChatOverlay(QMainWindow):
         self._css_timer = QTimer(self)
         self._css_timer.setSingleShot(True)
         self._css_timer.timeout.connect(self._inject_css)
+
+        # Connection/message stats
+        self._msg_count = 0
+        self._last_msg_count = 0
+        self._last_msg_at = None
+        self._connected = False
+        self._stats_timer = QTimer(self)
+        self._stats_timer.setInterval(5000)
+        self._stats_timer.timeout.connect(self._refresh_stats)
+        self._stats_timer.start()
 
         # Resize state
         self._resize_active = False
@@ -466,8 +484,79 @@ class ChatOverlay(QMainWindow):
 
     def _on_load_finished(self, ok: bool):
         if ok:
+            self._connected = True
             self._inject_css()
             self._css_timer.start(1500)
+        else:
+            self._connected = False
+            # Show a clear but non-intrusive hint
+            if hasattr(self, '_stats_label'):
+                self._stats_label.setText("● falha ao carregar (verifique canal/URL/login)")
+            self._show_osd("Falha ao carregar chat. Verifique canal/URL/login.")
+        self._update_stats_label()
+
+    def _refresh_stats(self):
+        """Poll the chat DOM for approximate message count (best-effort)."""
+        # Count messages in main webview
+        js = r"""
+        (function() {
+            try {
+                const sels = [
+                    '[data-a-target="chat-line-message"]',
+                    '.chat-line__message',
+                    'yt-live-chat-text-message-renderer',
+                    'yt-live-chat-paid-message-renderer',
+                    '[data-testid="chat-message"]',
+                    '.chat-entry',
+                    'div[class*="message"]'
+                ];
+                let count = 0;
+                for (const s of sels) { count = Math.max(count, document.querySelectorAll(s).length); }
+                return count;
+            } catch(e) { return -1; }
+        })();
+        """
+        def _handle_count(count):
+            try:
+                if count is None or count == -1:
+                    return
+                count = int(count)
+                # If count decreased (chat cleared/reloaded), reset baseline
+                if count < self._last_msg_count:
+                    self._last_msg_count = count
+                if count > self._last_msg_count:
+                    self._msg_count += (count - self._last_msg_count)
+                    self._last_msg_at = __import__('time').time()
+                    self._last_msg_count = count
+                self._update_stats_label()
+            except Exception:
+                pass
+
+        try:
+            if hasattr(self, 'web') and self.web:
+                self.web.page().runJavaScript(js, 0, _handle_count)
+        except Exception:
+            pass
+
+        # Always refresh label (updates "ago" time)
+        self._update_stats_label()
+
+    def _update_stats_label(self):
+        if not hasattr(self, '_stats_label'):
+            return
+        import time
+        if not self._connected:
+            self._stats_label.setText("● desconectado")
+            return
+        if self._last_msg_at is None:
+            ago = "—"
+        else:
+            delta = int(time.time() - self._last_msg_at)
+            if delta < 60:
+                ago = f"{delta}s"
+            else:
+                ago = f"{delta // 60}m"
+        self._stats_label.setText(f"● conectado | msgs: {self._msg_count} | última: {ago}")
 
     def apply_config(self, reload_url: bool = False):
         self.setWindowOpacity(self.cfg.get("opacity", 0.95))
@@ -566,21 +655,53 @@ class ChatOverlay(QMainWindow):
 
     def toggle_interactive(self):
         """Temporarily allow clicking/typing in chat without showing window borders."""
+        # If overlay is hidden, show it first
+        if self.hidden_by_user:
+            self.hidden_by_user = False
+            self.show()
+
+        # If unlocked, lock first so we enter a clean interactive state
         if not self.locked:
-            self.toggle_lock()
-            return
+            self.locked = True
+            self.interactive = False
+            # hide bars like locked mode
+            self.top_bar.hide()
+            self.bottom_bar.hide()
+            self._width_left_handle.hide()
+            self._width_right_handle.hide()
+            self._height_handle.hide()
+            self._save_geometry()
+
         self.interactive = not self.interactive
         hwnd = int(self.winId())
+
         if self.interactive:
+            # Interactive mode: allow mouse/keyboard input, keep bars hidden
+            self.top_bar.hide()
+            self.bottom_bar.hide()
+            self._width_left_handle.hide()
+            self._width_right_handle.hide()
+            self._height_handle.hide()
             set_click_through(hwnd, False)
+            bring_to_front(hwnd)
+            self.raise_()
+            self.activateWindow()
             self._show_osd("⌨️ MODO INTERATIVO — Pode rolar/digitar")
         else:
+            # Return to locked/pass-through mode
             set_click_through(hwnd, True)
             scroll_js = build_scroll_bottom_js()
-            self.web_page.runJavaScript(scroll_js)
+            try:
+                self.web_page.runJavaScript(scroll_js)
+            except Exception:
+                pass
             if self.cfg.get("dual_enabled", False):
-                self.web2_page.runJavaScript(scroll_js)
+                try:
+                    self.web2_page.runJavaScript(scroll_js)
+                except Exception:
+                    pass
             self._show_osd("🔒 TRAVADO — Cliques no jogo")
+
         self._inject_css()
 
     def reveal_from_second_instance(self):

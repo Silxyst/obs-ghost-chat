@@ -197,10 +197,14 @@ class SettingsDialog(QDialog):
         ch_row = QHBoxLayout()
         self.channel_input = QLineEdit()
         self.channel_input.setPlaceholderText("Nome do canal ou ID/link da live")
+        self.channel_input.textChanged.connect(self._auto_detect_platform_from_text)
         self.btn_detect = QPushButton("Detectar do OBS")
         self.btn_detect.clicked.connect(self._detect_obs)
+        self.btn_test_url = QPushButton("Testar URL")
+        self.btn_test_url.clicked.connect(self._test_chat_url)
         ch_row.addWidget(self.channel_input)
         ch_row.addWidget(self.btn_detect)
+        ch_row.addWidget(self.btn_test_url)
         self.lbl_channel = QLabel("Canal / ID:")
         form.addRow(self.lbl_channel, ch_row)
 
@@ -471,17 +475,41 @@ class SettingsDialog(QDialog):
         grp_hk = QGroupBox("Atalhos Globais e Sistema")
         form = QFormLayout(grp_hk)
 
+        # Hotkey Lock
+        hk_lock_row = QHBoxLayout()
         self.hk_lock_cb = QComboBox()
         self.hk_lock_cb.addItems(list(HOTKEY_MAP.keys()))
-        form.addRow("Travar / Destravar:", self.hk_lock_cb)
+        self.hk_lock_btn = QPushButton("...")
+        self.hk_lock_btn.setFixedWidth(30)
+        self.hk_lock_btn.setToolTip("Capturar tecla para este atalho")
+        self.hk_lock_btn.clicked.connect(lambda: self._set_hotkey(self.hk_lock_cb))
+        hk_lock_row.addWidget(self.hk_lock_cb)
+        hk_lock_row.addWidget(self.hk_lock_btn)
+        form.addRow("Travar / Destravar:", hk_lock_row)
 
+        # Hotkey Hide
+        hk_hide_row = QHBoxLayout()
         self.hk_hide_cb = QComboBox()
         self.hk_hide_cb.addItems(list(HOTKEY_MAP.keys()))
-        form.addRow("Mostrar / Esconder:", self.hk_hide_cb)
+        self.hk_hide_btn = QPushButton("...")
+        self.hk_hide_btn.setFixedWidth(30)
+        self.hk_hide_btn.setToolTip("Capturar tecla para este atalho")
+        self.hk_hide_btn.clicked.connect(lambda: self._set_hotkey(self.hk_hide_cb))
+        hk_hide_row.addWidget(self.hk_hide_cb)
+        hk_hide_row.addWidget(self.hk_hide_btn)
+        form.addRow("Mostrar / Esconder:", hk_hide_row)
 
+        # Hotkey Interact
+        hk_interact_row = QHBoxLayout()
         self.hk_interact_cb = QComboBox()
         self.hk_interact_cb.addItems(list(HOTKEY_MAP.keys()))
-        form.addRow("Modo Interativo:", self.hk_interact_cb)
+        self.hk_interact_btn = QPushButton("...")
+        self.hk_interact_btn.setFixedWidth(30)
+        self.hk_interact_btn.setToolTip("Capturar tecla para este atalho")
+        self.hk_interact_btn.clicked.connect(lambda: self._set_hotkey(self.hk_interact_cb))
+        hk_interact_row.addWidget(self.hk_interact_cb)
+        hk_interact_row.addWidget(self.hk_interact_btn)
+        form.addRow("Modo Interativo:", hk_interact_row)
 
         self.exclude_cb = QCheckBox("Invisível na captura do OBS (WDA_EXCLUDEFROMCAPTURE)")
         form.addRow(self.exclude_cb)
@@ -641,6 +669,51 @@ class SettingsDialog(QDialog):
         self.btn_detect.setVisible(plat == "Twitch")
         self.lbl_custom.setVisible(is_custom)
         self.custom_input.setVisible(is_custom)
+
+    def _auto_detect_platform_from_text(self, text: str):
+        """Auto-detect platform when a URL is pasted into the channel field."""
+        t = (text or "").strip().lower()
+        if not t:
+            return
+        # Only auto-switch when it clearly looks like a URL
+        if "twitch.tv" in t:
+            self.platform_cb.setCurrentText("Twitch")
+        elif "youtube.com" in t or "youtu.be" in t:
+            self.platform_cb.setCurrentText("YouTube")
+        elif "kick.com" in t:
+            self.platform_cb.setCurrentText("Kick")
+        elif t.startswith("http://") or t.startswith("https://"):
+            # Unknown URL - suggest custom
+            self.platform_cb.setCurrentText("URL Customizada")
+            if not self.custom_input.text().strip():
+                self.custom_input.setText(text.strip())
+
+    def _test_chat_url(self):
+        """Validate/build the chat URL and show a clear result."""
+        from overlay_core import build_chat_url
+        cfg = self.get_config()
+        plat = cfg.get("platform", "Twitch")
+        url = build_chat_url(cfg)
+        if not url or not url.startswith(("http://", "https://")):
+            QMessageBox.warning(self, "URL inválida", "A URL gerada está vazia ou inválida. Verifique o canal/ID/URL.")
+            return
+        # Basic platform-specific validation
+        ch = (cfg.get("channel") or "").strip()
+        custom = (cfg.get("custom_url") or "").strip()
+        if plat == "Twitch" and not ch:
+            QMessageBox.warning(self, "Canal ausente", "Informe o nome do canal da Twitch.")
+            return
+        if plat == "YouTube" and not ch:
+            QMessageBox.warning(self, "ID/link ausente", "Informe o ID ou link da live do YouTube.")
+            return
+        if plat == "Kick" and not ch:
+            QMessageBox.warning(self, "Canal ausente", "Informe o nome do canal da Kick.")
+            return
+        if plat == "URL Customizada" and not custom:
+            QMessageBox.warning(self, "URL ausente", "Informe a URL completa do chat.")
+            return
+        QMessageBox.information(self, "URL do chat", f"Plataforma: {plat}\n\nURL gerada:\n{url}\n\nSe o chat não carregar, confirme se o canal está ao vivo/correto e se a plataforma exige login.")
+
 
     def _on_dual_platform_change(self, plat: str):
         is_custom = plat == "URL Customizada"
@@ -825,3 +898,51 @@ class SettingsDialog(QDialog):
         self.cfg["start_locked"] = self.start_locked_cb.isChecked()
         self.cfg["auto_start"] = self.auto_start_cb.isChecked()
         return self.cfg
+
+
+    def _set_hotkey(self, combo_box: QComboBox) -> None:
+        """Capture the next supported key press and assign it to the combo box."""
+        from PySide6.QtWidgets import QMessageBox
+        supported = list(HOTKEY_MAP.keys())
+        msg = QMessageBox(self)
+        msg.setWindowTitle("Definir atalho")
+        msg.setText("Pressione uma das teclas suportadas:\n" + ", ".join(supported))
+        msg.setInformativeText("Clique em Cancelar para manter o atalho atual.")
+        msg.setStandardButtons(QMessageBox.Cancel)
+        msg.setEscapeButton(QMessageBox.Cancel)
+        # Store target and install event filter on dialog
+        self._hotkey_capture_target = combo_box
+        msg.installEventFilter(self)
+        msg.exec()
+        self._hotkey_capture_target = None
+
+    def eventFilter(self, obj, event):
+        from PySide6.QtCore import QEvent
+        from PySide6.QtWidgets import QMessageBox
+        target = getattr(self, "_hotkey_capture_target", None)
+        if target is not None and event.type() == QEvent.KeyPress:
+            key = event.key()
+            key_map = {
+                Qt.Key_F6: "F6",
+                Qt.Key_F7: "F7",
+                Qt.Key_F8: "F8",
+                Qt.Key_F9: "F9",
+                Qt.Key_F10: "F10",
+                Qt.Key_F11: "F11",
+                Qt.Key_Insert: "Insert",
+                Qt.Key_Home: "Home",
+                Qt.Key_PageUp: "PageUp",
+                Qt.Key_PageDown: "PageDown",
+            }
+            name = key_map.get(key)
+            if name:
+                # Prevent duplicate assignment across the 3 hotkeys
+                others = {self.hk_lock_cb, self.hk_hide_cb, self.hk_interact_cb} - {target}
+                if any(cb.currentText() == name for cb in others):
+                    QMessageBox.warning(self, "Atalho em uso", f"A tecla {name} já está sendo usada por outro atalho.")
+                else:
+                    target.setCurrentText(name)
+                    # close the message box
+                    obj.accept()
+                return True
+        return super().eventFilter(obj, event)

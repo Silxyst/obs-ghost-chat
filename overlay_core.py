@@ -196,6 +196,108 @@ def save_config(cfg: dict) -> None:
         pass
 
 
+def save_profile(profile_name: str, cfg: dict) -> bool:
+    """Save current configuration as a named profile.
+
+    Profiles are stored in PROFILE_DIR/<name>.json.
+    Returns True on success, False if profile name is empty or already exists.
+    """
+    if not profile_name or not profile_name.strip():
+        return False
+    profile_path = os.path.join(PROFILE_DIR, f"{profile_name}.json")
+    try:
+        os.makedirs(PROFILE_DIR, exist_ok=True)
+        # Merge with defaults and save
+        profile_cfg = {**DEFAULT_CONFIG, **cfg}
+        with open(profile_path, "w", encoding="utf-8") as f:
+            json.dump(profile_cfg, f, indent=2, ensure_ascii=False)
+        # Update config's saved_profiles to include this new profile
+        cfg["saved_profiles"] = cfg.get("saved_profiles", {})
+        cfg["saved_profiles"][profile_name] = profile_path
+        # Persist the updated config
+        save_config(cfg)
+        # Also update DEFAULT_CONFIG's saved_profiles for future loads
+        default_cfg = dict(DEFAULT_CONFIG)
+        default_cfg["saved_profiles"] = default_cfg.get("saved_profiles", {})
+        default_cfg["saved_profiles"][profile_name] = profile_path
+        save_config(default_cfg)
+        return True
+    except OSError:
+        return False
+
+
+def load_profile(profile_name: str) -> dict | None:
+    """Load a saved profile by name and return its configuration dict.
+
+    Returns None if profile not found or on error.
+    """
+    if not profile_name or not profile_name.strip():
+        return None
+    profiles = load_profiles()
+    profile_path = profiles.get(profile_name)
+    if profile_path and os.path.exists(profile_path):
+        try:
+            with open(profile_path, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except (OSError, json.JSONDecodeError):
+            pass
+    return None
+
+
+def delete_profile(profile_name: str) -> bool:
+    """Delete a saved profile by name.
+
+    Returns True on success, False if profile not found.
+    """
+    if not profile_name or not profile_name.strip():
+        return False
+    profiles = load_profiles()
+    profile_path = profiles.get(profile_name)
+    if profile_path and os.path.exists(profile_path):
+        try:
+            os.remove(profile_path)
+            # Also remove from saved_profiles in config
+            cfg = load_config()
+            if profile_name in cfg.get("saved_profiles", {}):
+                del cfg["saved_profiles"][profile_name]
+                save_config(cfg)
+            # Remove from profiles dict and re-save
+            del profiles[profile_name]
+            # Rebuild saved_profiles in DEFAULT_CONFIG
+            default_cfg = dict(DEFAULT_CONFIG)
+            default_cfg["saved_profiles"] = {
+                k: v for k, v in profiles.items()
+            }
+            save_config(default_cfg)
+            return True
+        except OSError:
+            return False
+    return False
+
+
+def load_profiles() -> dict:
+    """Load the dictionary of saved profile names and paths from config.
+
+    Returns a dict mapping profile_name -> full_file_path.
+    This is separate from DEFAULT_CONFIG["saved_profiles"] so we can
+    read existing profiles even if the config hasn't been updated yet.
+    """
+    cfg = load_config()
+    saved = cfg.get("saved_profiles", {})
+    # Also scan the profile directory for any .json files not yet in config
+    if os.path.isdir(PROFILE_DIR):
+        for fname in os.listdir(PROFILE_DIR):
+            if fname.endswith(".json"):
+                name = fname[:-5]  # strip .json
+                if name not in saved:
+                    saved[name] = os.path.join(PROFILE_DIR, fname)
+    # Preserve any non-profile entries (shouldn't happen but be safe)
+    return {
+        k: v for k, v in saved.items()
+        if not k.startswith("_") and k != "DEFAULT_CONFIG"
+    }
+
+
 def set_click_through(hwnd: int, enabled: bool) -> None:
     """Toggle WS_EX_TRANSPARENT on the Win32 window handle."""
     ex_style = user32.GetWindowLongW(hwnd, GWL_EXSTYLE)
@@ -260,6 +362,56 @@ def play_alert_sound(kind: str = "mention") -> None:
             pass
 
     threading.Thread(target=_beep, daemon=True).start()
+
+
+def register_hotkey(hotkey_name: str, key_code: int) -> bool:
+    """Register a new hotkey with the Windows hotkey system.
+
+    Returns True if the hotkey was successfully registered.
+    Note: This sets up the hotkey for the current process only.
+    """
+    # Hotkey IDs start after the base 3 (lock, hide, interact)
+    hotkey_id = 4 + list(HOTKEY_MAP.values()).index(key_code) if key_code in HOTKEY_MAP.values() else 99
+    if hotkey_id >= 99:
+        # Assign a new ID
+        hotkey_id = 4  # Start from 4 after the base 3
+    # Try to register the hotkey
+    try:
+        user32.RegisterHotKey(
+            None, hotkey_id, 0, key_code
+        )
+        # Update the HOTKEY_MAP
+        # Find a free letter or use the key name
+        key_name = _key_code_to_name(key_code)
+        HOTKEY_MAP[key_name] = key_code
+        return True
+    except Exception:
+        return False
+
+
+def unregister_hotkey(key_code: int) -> bool:
+    """Unregister a previously registered hotkey."""
+    try:
+        # Find the ID from the map reverse
+        hotkey_id = None
+        for name, kc in HOTKEY_MAP.items():
+            if kc == key_code:
+                # Map name to ID
+                base_ids = {"F6": 0x75, "F7": 0x76, "F8": 0x77, "F9": 0x78, "F10": 0x79, "F11": 0x7A}
+                if key_code in base_ids.values():
+                    hotkey_id = list(base_ids.values()).index(key_code) + 1  # +1 because lock is 1
+                break
+        if hotkey_id is not None:
+            user32.UnregisterHotKey(None, hotkey_id)
+        return True
+    except Exception:
+        return False
+
+
+def _key_code_to_name(key_code: int) -> str:
+    """Convert a Windows virtual key code to a readable name."""
+    reverse_map = {v: k for k, v in HOTKEY_MAP.items()}
+    return reverse_map.get(key_code, f"Key{key_code}")
 
 
 class HotkeyFilter(QAbstractNativeEventFilter):
