@@ -25,7 +25,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from overlay_core import DEFAULT_CONFIG, HOTKEY_MAP, detect_obs_twitch_channel
+from overlay_core import APP_VERSION, DEFAULT_CONFIG, HOTKEY_MAP, detect_obs_twitch_channel
 from themes import THEMES
 
 
@@ -545,12 +545,19 @@ class SettingsDialog(QDialog):
         layout.addWidget(grp_prof)
 
         grp_update = QGroupBox("Atualizações")
-        upd_row = QHBoxLayout(grp_update)
+        upd_layout = QVBoxLayout(grp_update)
+        self.lbl_version = QLabel(f"Versão atual: v{APP_VERSION}")
+        self.lbl_version.setStyleSheet("color: #8b949e; font-size: 11px;")
+        upd_layout.addWidget(self.lbl_version)
+        upd_row = QHBoxLayout()
         self.btn_update = QPushButton("Verificar atualizações...")
         self.btn_update.setToolTip("Confere no GitHub se existe uma versão mais nova")
         self.btn_update.clicked.connect(lambda: self.update_callback() if self.update_callback else None)
+        self.auto_update_cb = QCheckBox("Verificar atualizações automaticamente ao abrir")
         upd_row.addWidget(self.btn_update)
         upd_row.addStretch()
+        upd_layout.addLayout(upd_row)
+        upd_layout.addWidget(self.auto_update_cb)
         layout.addWidget(grp_update)
 
         layout.addStretch()
@@ -635,6 +642,8 @@ class SettingsDialog(QDialog):
         self.osd_cb.setChecked(c.get("show_osd", True))
         self.start_locked_cb.setChecked(c.get("start_locked", False))
         self.auto_start_cb.setChecked(c.get("auto_start", False))
+        if hasattr(self, 'auto_update_cb'):
+            self.auto_update_cb.setChecked(c.get("auto_check_updates", True))
         self._refresh_profile_combo()
         self._loading = False
 
@@ -917,6 +926,8 @@ class SettingsDialog(QDialog):
         self.cfg["show_osd"] = self.osd_cb.isChecked()
         self.cfg["start_locked"] = self.start_locked_cb.isChecked()
         self.cfg["auto_start"] = self.auto_start_cb.isChecked()
+        if hasattr(self, 'auto_update_cb'):
+            self.cfg["auto_check_updates"] = self.auto_update_cb.isChecked()
         return self.cfg
 
 

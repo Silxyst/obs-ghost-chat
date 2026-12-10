@@ -107,6 +107,7 @@ DEFAULT_CONFIG = {
     "start_locked": False,
     "auto_start": False,
     "show_osd": True,
+    "auto_check_updates": True,
     "hotkey_lock": "F8",
     "hotkey_hide": "F9",
     "hotkey_interact": "F10",
@@ -131,7 +132,7 @@ def detect_obs_twitch_channel() -> str | None:
 
 
 OFFICIAL_RELEASE_URL = "https://github.com/Silxyst/obs-ghost-chat/releases/latest"
-APP_VERSION = "1.3.2"
+APP_VERSION = "1.3.3"
 GITHUB_REPO = "Silxyst/obs-ghost-chat"
 GITHUB_LATEST_API = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
 ALLOWED_URL_SCHEMES = ("https://", "http://")

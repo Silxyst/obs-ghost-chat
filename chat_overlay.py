@@ -200,7 +200,13 @@ class UpdateDialog(QDialog):
         if isinstance(result, str):
             # install finished, staged path returned; app will quit
             self.status.setText("Reiniciando para concluir a atualização...")
-            QTimer.singleShot(600, QApplication.quit)
+            def _quit_app():
+                p = self.parent()
+                if p is not None and hasattr(p, 'close_app'):
+                    p.close_app()
+                else:
+                    QApplication.quit()
+            QTimer.singleShot(600, _quit_app)
             return
         rel = result
         self.release = rel
@@ -258,7 +264,7 @@ class ChatOverlay(QMainWindow):
         self._resize_mode = None
         self._resize_margin = 10  # pixels from edge to start resize
 
-        self.setWindowTitle("OBS Ghost Chat")
+        self.setWindowTitle(f"OBS Ghost Chat v{APP_VERSION}")
         self.setWindowFlags(
             Qt.WindowStaysOnTopHint | Qt.FramelessWindowHint | Qt.Tool
         )
@@ -537,7 +543,8 @@ class ChatOverlay(QMainWindow):
 
         if self.cfg.get("start_locked", False):
             QTimer.singleShot(300, self.toggle_lock)
-        QTimer.singleShot(8000, self._start_auto_update_check)
+        if self.cfg.get("auto_check_updates", True):
+            QTimer.singleShot(8000, self._start_auto_update_check)
 
     def _create_tray_icon(self) -> QIcon:
         ico = resource_path(os.path.join("assets", "icon.ico"))
@@ -559,7 +566,7 @@ class ChatOverlay(QMainWindow):
         icon = self._create_tray_icon()
         self.setWindowIcon(icon)
         self.tray = QSystemTrayIcon(icon, self)
-        self.tray.setToolTip("OBS Ghost Chat")
+        self.tray.setToolTip(f"OBS Ghost Chat v{APP_VERSION}")
         menu = QMenu()
         act_toggle = QAction("Travar / Destravar", self)
         act_toggle.triggered.connect(self.toggle_lock)

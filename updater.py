@@ -130,7 +130,8 @@ def stage_update(release: ReleaseInfo, progress_cb=None) -> str:
     sha_path = os.path.join(d, SHA_ASSET)
     exe_path = os.path.join(d, EXE_ASSET)
     download_file(release.sha_url, sha_path, progress_cb=None)
-    expected = read_sha256_text(open(sha_path, "r", encoding="utf-8", errors="ignore").read())
+    with open(sha_path, "r", encoding="utf-8", errors="ignore") as f:
+        expected = read_sha256_text(f.read())
     download_file(release.exe_url, exe_path, progress_cb=progress_cb)
     actual = sha256_file(exe_path)
     if actual.lower() != expected.lower():
@@ -142,6 +143,18 @@ def stage_update(release: ReleaseInfo, progress_cb=None) -> str:
     return exe_path
 
 
+def _can_write_target_dir(target: str) -> bool:
+    try:
+        d = os.path.dirname(target)
+        probe = os.path.join(d, ".obsghostchat_write_test.tmp")
+        with open(probe, "w", encoding="utf-8") as f:
+            f.write("ok")
+        os.remove(probe)
+        return True
+    except Exception:
+        return False
+
+
 def launch_swap_and_restart(staged_exe: str) -> None:
     """Spawn a detached Windows .cmd to swap the frozen exe after exit, then relaunch."""
     if not can_self_update():
@@ -151,6 +164,11 @@ def launch_swap_and_restart(staged_exe: str) -> None:
         raise RuntimeError("Não foi possível localizar o executável atual para atualizar.")
     if not os.path.exists(staged_exe):
         raise RuntimeError("Arquivo de atualização não encontrado.")
+    if not _can_write_target_dir(target):
+        raise RuntimeError(
+            "Sem permissão para atualizar nesta pasta (ex.: Program Files). "
+            "Feche o app e execute como Administrador, ou mova o OBSGhostChat.exe para uma pasta com permissão de escrita."
+        )
 
     d = updates_dir()
     script = os.path.join(d, "apply_update.cmd")
