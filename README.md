@@ -74,6 +74,8 @@ As ilustrações deste README usam SVG vetorial. Algumas incluem animações lev
 | 🧪 **Teste de URL** | Auto-detecção de plataforma ao colar URL e botão para validar o chat antes de aplicar |
 | ⏳ **Auto-Fade** | Esmaece mensagens antigas automaticamente |
 | 🎮 **Perfis por jogo** | Salva e alterna configurações pelo menu da bandeja do sistema |
+| 🔄 **Reconexão automática** | Tenta reconectar o chat com backoff, trata queda do WebEngine e mantém o CSS ativo |
+| ✨ **Animações sutis** | Fade suave nos avisos e pulso discreto no status durante reconexão |
 | ⚡ **Ajustes de recursos** | Opção para reduzir o uso de GPU e limite de mensagens no DOM |
 | ⌨️ **Atalhos globais** | Bloquear, ocultar e ativar o modo interativo |
 | 🚀 **Inicialização automática** | Opção para iniciar junto com o Windows |
@@ -323,6 +325,7 @@ obs-ghost-chat/
 - Confira se o canal, ID ou URL estão corretos.
 - Use **Conectar Conta** quando a plataforma exigir autenticação.
 - Verifique se a transmissão está ao vivo e se o chat está habilitado.
+- O app tenta reconectar automaticamente em caso de falha (backoff). Você também pode usar o botão **↻** para forçar recarregar.
 - Serviços externos podem alterar suas páginas e regras sem aviso.
 
 </details>
