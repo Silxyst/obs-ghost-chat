@@ -75,6 +75,7 @@ As ilustrações deste README usam SVG vetorial. Algumas incluem animações lev
 | ⏳ **Auto-Fade** | Esmaece mensagens antigas automaticamente |
 | 🎮 **Perfis por jogo** | Salva e alterna configurações pelo menu da bandeja do sistema |
 | 🔄 **Reconexão automática** | Tenta reconectar o chat com backoff, trata queda do WebEngine e mantém o CSS ativo |
+| ⬆️ **Atualização automática** | Verifica novas versões no GitHub, mostra novidades e instala com 1 clique (com verificação SHA256) |
 | ✨ **Animações sutis** | Fade suave nos avisos e pulso discreto no status durante reconexão |
 | ⚡ **Ajustes de recursos** | Opção para reduzir o uso de GPU e limite de mensagens no DOM |
 | ⌨️ **Atalhos globais** | Bloquear, ocultar e ativar o modo interativo |

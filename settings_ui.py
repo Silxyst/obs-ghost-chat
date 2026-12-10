@@ -67,7 +67,7 @@ class ColorButton(QPushButton):
 class SettingsDialog(QDialog):
     """Modern dark tabbed settings dialog with real-time live preview."""
 
-    def __init__(self, parent, cfg: dict, preview_callback=None, login_callback=None):
+    def __init__(self, parent, cfg: dict, preview_callback=None, login_callback=None, update_callback=None):
         super().__init__(parent)
         self.setWindowTitle("OBS Ghost Chat — Personalização e Configurações")
         self.setMinimumWidth(540)
@@ -75,6 +75,7 @@ class SettingsDialog(QDialog):
         self.cfg = dict(cfg)
         self.preview_callback = preview_callback
         self.login_callback = login_callback
+        self.update_callback = update_callback
         self._loading = True
 
         self.setStyleSheet("""
@@ -542,6 +543,15 @@ class SettingsDialog(QDialog):
         prof_row.addWidget(self.btn_save_prof)
         prof_row.addWidget(self.btn_del_prof)
         layout.addWidget(grp_prof)
+
+        grp_update = QGroupBox("Atualizações")
+        upd_row = QHBoxLayout(grp_update)
+        self.btn_update = QPushButton("Verificar atualizações...")
+        self.btn_update.setToolTip("Confere no GitHub se existe uma versão mais nova")
+        self.btn_update.clicked.connect(lambda: self.update_callback() if self.update_callback else None)
+        upd_row.addWidget(self.btn_update)
+        upd_row.addStretch()
+        layout.addWidget(grp_update)
 
         layout.addStretch()
         return tab

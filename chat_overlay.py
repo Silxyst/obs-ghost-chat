@@ -21,7 +21,7 @@ if _preload_config().get("save_vram", True):
 
 os.environ.setdefault("QTWEBENGINE_CHROMIUM_FLAGS", " ".join(_chromium_flags))
 
-from PySide6.QtCore import QAbstractAnimation, QByteArray, QDateTime, QEasingCurve, QPoint, QProcess, QPropertyAnimation, QRect, Qt, QTimer, QUrl
+from PySide6.QtCore import QAbstractAnimation, QByteArray, QDateTime, QEasingCurve, QObject, QPoint, QProcess, QPropertyAnimation, QRect, Qt, QThread, QTimer, QUrl, Signal
 from PySide6.QtGui import QAction, QColor, QCursor, QFont, QIcon, QPainter, QPen, QPixmap
 from PySide6.QtNetwork import QLocalServer, QLocalSocket, QNetworkCookie
 from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile, QWebEngineSettings
@@ -34,19 +34,23 @@ from PySide6.QtWidgets import (
     QLabel,
     QMainWindow,
     QMenu,
+    QProgressBar,
     QPushButton,
     QSplitter,
     QSystemTrayIcon,
+    QTextBrowser,
     QVBoxLayout,
     QWidget,
 )
 
 from overlay_core import (
+    APP_VERSION,
     DEFAULT_CONFIG,
     HOTKEY_HIDE_ID,
     HOTKEY_INTERACT_ID,
     HOTKEY_LOCK_ID,
     HOTKEY_MAP,
+    OFFICIAL_RELEASE_URL,
     PROFILE_DIR,
     HotkeyFilter,
     bring_to_front,
@@ -61,6 +65,7 @@ from overlay_core import (
     set_windows_autostart,
     user32,
 )
+from updater import can_self_update, fetch_latest_release, is_newer, launch_swap_and_restart, stage_update
 from settings_ui import SettingsDialog
 from themes import build_injected_css, build_scroll_bottom_js
 
@@ -102,6 +107,141 @@ class LoginDialog(QDialog):
         self.web.setPage(self.page)
         self.web.setUrl(QUrl(url))
         layout.addWidget(self.web)
+
+
+class _UpdateWorker(QObject):
+    progress = Signal(int, int)      # downloaded, total
+    status = Signal(str)
+    done = Signal(object)            # ReleaseInfo or staged path
+    error = Signal(str)
+
+    def __init__(self, mode: str, release=None):
+        super().__init__()
+        self.mode = mode  # "check" | "install"
+        self.release = release
+
+    def run(self):
+        try:
+            if self.mode == "check":
+                self.status.emit("Verificando atualizações...")
+                rel = fetch_latest_release()
+                self.done.emit(rel)
+            else:
+                self.status.emit("Baixando atualização...")
+                staged = stage_update(self.release, progress_cb=self.progress.emit)
+                self.status.emit("Instalando...")
+                launch_swap_and_restart(staged)
+                self.done.emit(staged)
+        except Exception as e:
+            self.error.emit(str(e))
+
+
+class UpdateDialog(QDialog):
+    def __init__(self, parent=None, auto=False):
+        super().__init__(parent)
+        self.auto = auto
+        self.release = None
+        self._thread = None
+        self._worker = None
+        self.setWindowTitle("Atualização — OBS Ghost Chat")
+        self.setMinimumWidth(460)
+        lay = QVBoxLayout(self)
+        self.title = QLabel("Verificando atualizações...")
+        self.title.setWordWrap(True)
+        self.body = QTextBrowser()
+        self.body.setMaximumHeight(160)
+        self.body.setOpenExternalLinks(True)
+        self.progress = QProgressBar()
+        self.progress.setVisible(False)
+        self.status = QLabel("")
+        self.status.setWordWrap(True)
+        btns = QHBoxLayout()
+        self.btn_later = QPushButton("Depois")
+        self.btn_action = QPushButton("Atualizar e reiniciar")
+        self.btn_action.setEnabled(False)
+        self.btn_later.clicked.connect(self.reject)
+        self.btn_action.clicked.connect(self._on_action)
+        btns.addStretch(1)
+        btns.addWidget(self.btn_later)
+        btns.addWidget(self.btn_action)
+        lay.addWidget(self.title)
+        lay.addWidget(self.body)
+        lay.addWidget(self.progress)
+        lay.addWidget(self.status)
+        lay.addLayout(btns)
+
+    def start_check(self):
+        self._start_worker("check")
+
+    def _start_worker(self, mode: str):
+        self._thread = QThread(self)
+        self._worker = _UpdateWorker(mode, release=self.release)
+        self._worker.moveToThread(self._thread)
+        self._thread.started.connect(self._worker.run)
+        self._worker.status.connect(self.status.setText)
+        self._worker.progress.connect(self._on_progress)
+        self._worker.error.connect(self._on_error)
+        self._worker.done.connect(self._on_done)
+        self._worker.done.connect(self._thread.quit)
+        self._worker.error.connect(self._thread.quit)
+        self._thread.finished.connect(self._worker.deleteLater)
+        self._thread.finished.connect(self._thread.deleteLater)
+        self._thread.start()
+
+    def _on_progress(self, done: int, total: int):
+        self.progress.setVisible(True)
+        if total > 0:
+            self.progress.setMaximum(total)
+            self.progress.setValue(done)
+        else:
+            self.progress.setMaximum(0)  # busy
+
+    def _on_done(self, result):
+        if isinstance(result, str):
+            # install finished, staged path returned; app will quit
+            self.status.setText("Reiniciando para concluir a atualização...")
+            QTimer.singleShot(600, QApplication.quit)
+            return
+        rel = result
+        self.release = rel
+        if not rel or not is_newer(rel.version, APP_VERSION):
+            self.title.setText("Você já está na versão mais recente.")
+            self.body.setPlainText(f"Versão atual: v{APP_VERSION}")
+            self.btn_action.setVisible(False)
+            self.btn_later.setText("Fechar")
+            return
+        self.title.setText(f"Nova versão disponível: v{rel.version}")
+        notes = (rel.notes or "Sem notas informadas.").strip()
+        self.body.setPlainText(notes[:4000])
+        if can_self_update():
+            self.btn_action.setText("Atualizar e reiniciar")
+            self.btn_action.setEnabled(True)
+        else:
+            self.btn_action.setText("Abrir página da release")
+            self.btn_action.setEnabled(True)
+        self.status.setText(f"Versão atual: v{APP_VERSION}")
+
+    def _on_error(self, msg: str):
+        self.title.setText("Não foi possível verificar/atualizar agora.")
+        self.body.setPlainText(msg)
+        self.status.setText("")
+        self.progress.setVisible(False)
+        self.btn_action.setVisible(False)
+        self.btn_later.setText("Fechar")
+
+    def _on_action(self):
+        if not self.release:
+            return
+        if not can_self_update():
+            import webbrowser
+            webbrowser.open(self.release.html_url or OFFICIAL_RELEASE_URL)
+            self.accept()
+            return
+        self.btn_action.setEnabled(False)
+        self.btn_later.setEnabled(False)
+        self.progress.setVisible(True)
+        self.progress.setMaximum(0)
+        self._start_worker("install")
 
 
 class ChatOverlay(QMainWindow):
@@ -397,6 +537,7 @@ class ChatOverlay(QMainWindow):
 
         if self.cfg.get("start_locked", False):
             QTimer.singleShot(300, self.toggle_lock)
+        QTimer.singleShot(8000, self._start_auto_update_check)
 
     def _create_tray_icon(self) -> QIcon:
         ico = resource_path(os.path.join("assets", "icon.ico"))
@@ -432,6 +573,8 @@ class ChatOverlay(QMainWindow):
         act_login.triggered.connect(self.open_login)
         act_reload = QAction("Recarregar Chat", self)
         act_reload.triggered.connect(self.reload_chat)
+        act_update = QAction("Verificar atualizações...", self)
+        act_update.triggered.connect(self.open_update_dialog)
         act_quit = QAction("Sair", self)
         act_quit.triggered.connect(self.close_app)
 
@@ -444,6 +587,7 @@ class ChatOverlay(QMainWindow):
         menu.addAction(act_cfg)
         menu.addAction(act_login)
         menu.addAction(act_reload)
+        menu.addAction(act_update)
         menu.addSeparator()
         menu.addAction(act_quit)
         self.tray.setContextMenu(menu)
@@ -994,6 +1138,7 @@ class ChatOverlay(QMainWindow):
             self.cfg,
             preview_callback=self._apply_preview,
             login_callback=self.open_login,
+            update_callback=self.open_update_dialog,
         )
         if dlg.exec() == QDialog.Accepted:
             self.cfg = dlg.get_config()
@@ -1152,6 +1297,42 @@ class ChatOverlay(QMainWindow):
                 return True
         
         return super().eventFilter(source, event)
+
+    def open_update_dialog(self):
+        dlg = UpdateDialog(self)
+        dlg.start_check()
+        dlg.exec()
+
+    def _start_auto_update_check(self):
+        self._upd_thread = QThread(self)
+        self._upd_worker = _UpdateWorker("check")
+        self._upd_worker.moveToThread(self._upd_thread)
+        self._upd_thread.started.connect(self._upd_worker.run)
+        self._upd_worker.done.connect(self._on_auto_update_result)
+        self._upd_worker.error.connect(self._upd_thread.quit)
+        self._upd_worker.done.connect(self._upd_thread.quit)
+        self._upd_thread.finished.connect(self._upd_worker.deleteLater)
+        self._upd_thread.finished.connect(self._upd_thread.deleteLater)
+        self._upd_thread.start()
+
+    def _on_auto_update_result(self, rel):
+        try:
+            if not rel or not is_newer(rel.version, APP_VERSION):
+                return
+        except Exception:
+            return
+        dlg = UpdateDialog(self, auto=True)
+        dlg.release = rel
+        dlg.title.setText(f"Nova versão disponível: v{rel.version}")
+        notes = (rel.notes or "Sem notas informadas.").strip()
+        dlg.body.setPlainText(notes[:4000])
+        if can_self_update():
+            dlg.btn_action.setText("Atualizar e reiniciar")
+        else:
+            dlg.btn_action.setText("Abrir página da release")
+        dlg.btn_action.setEnabled(True)
+        dlg.status.setText(f"Versão atual: v{APP_VERSION}")
+        dlg.exec()
 
     def close_app(self):
         self._save_geometry()
