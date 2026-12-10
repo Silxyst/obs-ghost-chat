@@ -67,9 +67,11 @@ As ilustrações deste README usam SVG vetorial. Algumas incluem animações lev
 | 🌐 **Múltiplas plataformas** | Twitch, YouTube, Kick e URL personalizada |
 | 🔐 **Login integrado** | Abre uma janela de login para autenticar e interagir com o chat |
 | 📡 **Detecção do OBS** | Tenta identificar o canal Twitch salvo nos perfis locais do OBS Studio |
-| 🎨 **Temas e personalização** | 16 temas com efeitos scanlines/glow e cores personalizáveis |
+| 🎨 **Temas e personalização** | 20 temas com efeitos scanlines/glow e cores personalizáveis |
 | 🧹 **Filtros de chat** | Oculta bots configurados, comandos, badges e horários |
 | 🔔 **Alertas sonoros** | Notificações discretas para menções e novas mensagens |
+| 📊 **Status do chat** | Indicador de conexão, contagem de mensagens e tempo desde a última mensagem |
+| 🧪 **Teste de URL** | Auto-detecção de plataforma ao colar URL e botão para validar o chat antes de aplicar |
 | ⏳ **Auto-Fade** | Esmaece mensagens antigas automaticamente |
 | 🎮 **Perfis por jogo** | Salva e alterna configurações pelo menu da bandeja do sistema |
 | ⚡ **Ajustes de recursos** | Opção para reduzir o uso de GPU e limite de mensagens no DOM |
@@ -102,6 +104,10 @@ As ilustrações deste README usam SVG vetorial. Algumas incluem animações lev
 | **Arcade Neon** | Neon rosa/ciano estilo arcade | Estilo arcade anos 80 |
 | **Forest Night** | Verde floresta escuro | Natural/religiante |
 | **Monochrome Pro** | Preto e branco puro | Máximo contraste/legibilidade |
+| **Dark Mode** | Escuro neutro alternativo | Uso confortável por longas sessões |
+| **High Contrast** | Alto contraste forte | Acessibilidade e leitura máxima |
+| **Transparent Max** | Fundo quase totalmente transparente | Só o texto na tela |
+| **Chat Bubble** | Bolhas suaves arredondadas | Visual moderno estilo chat |
 | **Custom** | Totalmente personalizável | Controle total das configurações |
 
 ### Personalização Avançada
@@ -211,7 +217,7 @@ start_overlay.bat
 - **Desbloqueado:** permite mover, redimensionar e configurar a janela.
 - **Interativo:** permite usar o chat temporariamente, sem precisar deixar os controles de edição abertos.
 
-Os atalhos podem ser alterados em **Configurações → Atalhos**. As teclas disponíveis incluem F6 a F11, Insert, Home, Page Up e Page Down.
+Os atalhos podem ser alterados em **Configurações → Atalhos**. As teclas disponíveis incluem F6 a F11, Insert, Home, Page Up e Page Down. Use o botão `...` para capturar uma tecla rapidamente (com bloqueio de duplicidade).
 
 ## 🌐 Plataformas
 
