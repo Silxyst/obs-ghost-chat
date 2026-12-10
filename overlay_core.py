@@ -62,6 +62,11 @@ DEFAULT_CONFIG = {
     "platform": "Twitch",
     "channel": "sil_xyst",
     "custom_url": "",
+    "dual_enabled": False,
+    "dual_layout": "vertical",
+    "dual_platform": "Twitch",
+    "dual_channel": "",
+    "dual_custom_url": "",
     "x": 24,
     "y": 120,
     "width": 370,
@@ -77,6 +82,14 @@ DEFAULT_CONFIG = {
     "mention_color": "#f59e0b",
     "zoom": 1.0,
     "line_spacing": 4,
+    # New customization fields
+    "text_color": "#e6edf3",
+    "author_color": "#58a6ff",
+    "font_family": "'IBM Plex Sans', 'Inter', system-ui, sans-serif",
+    "msg_padding": 6,
+    "author_weight": "600",
+    "timestamp_opacity": 0.6,
+    # scanlines and glow: not in defaults - theme controls them
     "hide_chrome": True,
     "hide_badges": False,
     "hide_timestamps": False,
@@ -117,28 +130,45 @@ def detect_obs_twitch_channel() -> str | None:
     return None
 
 
-def build_chat_url(cfg: dict) -> str:
-    """Build the popout chat URL for Twitch, YouTube, Kick, or a custom URL."""
-    platform = cfg.get("platform", "Twitch")
-    channel = cfg.get("channel", "").strip()
-    custom = cfg.get("custom_url", "").strip()
+def _build_url_for(platform: str, channel: str, custom: str) -> str:
+    """Build the popout chat URL for a given platform/channel tuple."""
+    ch_clean = (channel or "").strip()
+    custom_clean = (custom or "").strip()
 
     if platform == "Twitch":
-        ch = channel.lstrip("@").split("/")[-1] or "twitch"
+        ch = ch_clean.lstrip("@").split("/")[-1] or "twitch"
         return f"https://www.twitch.tv/popout/{ch}/chat?popout="
     if platform == "YouTube":
-        vid = channel
-        if "v=" in channel:
-            vid = channel.split("v=")[-1].split("&")[0]
-        elif "youtu.be/" in channel:
-            vid = channel.split("youtu.be/")[-1].split("?")[0]
-        elif "/live/" in channel:
-            vid = channel.split("/live/")[-1].split("?")[0].split("/")[0]
+        vid = ch_clean
+        if "v=" in ch_clean:
+            vid = ch_clean.split("v=")[-1].split("&")[0]
+        elif "youtu.be/" in ch_clean:
+            vid = ch_clean.split("youtu.be/")[-1].split("?")[0]
+        elif "/live/" in ch_clean:
+            vid = ch_clean.split("/live/")[-1].split("?")[0].split("/")[0]
         return f"https://www.youtube.com/live_chat?is_popout=1&v={vid}"
     if platform == "Kick":
-        ch = channel.lstrip("@").split("/")[-1]
+        ch = ch_clean.lstrip("@").split("/")[-1]
         return f"https://kick.com/popout/{ch}/chat"
-    return custom or "https://www.twitch.tv/popout/twitch/chat?popout="
+    return custom_clean or "https://www.twitch.tv/popout/twitch/chat?popout="
+
+
+def build_chat_url(cfg: dict) -> str:
+    """Build the primary popout chat URL."""
+    return _build_url_for(
+        cfg.get("platform", "Twitch"),
+        cfg.get("channel", ""),
+        cfg.get("custom_url", ""),
+    )
+
+
+def build_dual_chat_url(cfg: dict) -> str:
+    """Build the secondary popout chat URL for Co-Stream / Dual Chat mode."""
+    return _build_url_for(
+        cfg.get("dual_platform", "Twitch"),
+        cfg.get("dual_channel", ""),
+        cfg.get("dual_custom_url", ""),
+    )
 
 
 def load_config() -> dict:

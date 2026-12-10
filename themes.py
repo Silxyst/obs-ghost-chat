@@ -2,6 +2,8 @@
 
 import json
 
+from overlay_core import DEFAULT_CONFIG
+
 THEMES = {
     "Ghost Glass": {
         "description": "Vidro escuro translúcido com cantos arredondados",
@@ -13,6 +15,15 @@ THEMES = {
         "border_radius": 10,
         "line_spacing": 4,
         "font_weight": "500",
+        "font_family": "'IBM Plex Sans', 'Inter', system-ui, sans-serif",
+        "msg_padding": 6,
+        "author_weight": "600",
+        "timestamp_opacity": 0.6,
+        "text_color": "#e6edf3",
+        "author_color": "#58a6ff",
+        "mention_color": "#f59e0b",
+        "scanlines": False,
+        "glow": False,
     },
     "PureHUD": {
         "description": "100% transparente — apenas o texto flutuando no jogo",
@@ -24,6 +35,15 @@ THEMES = {
         "border_radius": 0,
         "line_spacing": 4,
         "font_weight": "600",
+        "font_family": "'JetBrains Mono', 'Fira Code', monospace",
+        "msg_padding": 4,
+        "author_weight": "700",
+        "timestamp_opacity": 0.4,
+        "text_color": "#e6edf3",
+        "author_color": "#58a6ff",
+        "mention_color": "#f59e0b",
+        "scanlines": False,
+        "glow": False,
     },
     "Cyber Neon": {
         "description": "Fundo escuro com borda roxa estilo neon",
@@ -35,6 +55,15 @@ THEMES = {
         "border_radius": 12,
         "line_spacing": 4,
         "font_weight": "500",
+        "font_family": "'Orbitron', 'Rajdhani', sans-serif",
+        "msg_padding": 8,
+        "author_weight": "700",
+        "timestamp_opacity": 0.5,
+        "text_color": "#e0d6ff",
+        "author_color": "#c084fc",
+        "mention_color": "#f0abfc",
+        "scanlines": False,
+        "glow": False,
     },
     "Minimalist Compact": {
         "description": "Espaçamento reduzido para caber mais mensagens",
@@ -46,6 +75,15 @@ THEMES = {
         "border_radius": 8,
         "line_spacing": 1,
         "font_weight": "500",
+        "font_family": "'Inter', system-ui, sans-serif",
+        "msg_padding": 3,
+        "author_weight": "600",
+        "timestamp_opacity": 0.5,
+        "text_color": "#e6edf3",
+        "author_color": "#8b949e",
+        "mention_color": "#f59e0b",
+        "scanlines": False,
+        "glow": False,
     },
     "Streamer Frosted": {
         "description": "Azul-escuro elegante com borda suave",
@@ -57,6 +95,236 @@ THEMES = {
         "border_radius": 14,
         "line_spacing": 5,
         "font_weight": "500",
+        "font_family": "'Nunito', 'Quicksand', sans-serif",
+        "msg_padding": 8,
+        "author_weight": "600",
+        "timestamp_opacity": 0.6,
+        "text_color": "#c8d8ff",
+        "author_color": "#7cb3ff",
+        "mention_color": "#f59e0b",
+        "scanlines": False,
+        "glow": False,
+    },
+    # === NEW THEMES ===
+    "Retro CRT": {
+        "description": "Estilo terminal verde fosforescente, scanlines opcionais",
+        "bg_color": "#001100",
+        "bg_alpha": 70,
+        "border_color": "#00ff00",
+        "border_alpha": 50,
+        "border_width": 2,
+        "border_radius": 4,
+        "line_spacing": 3,
+        "font_weight": "400",
+        "font_family": "'VT323', 'Press Start 2P', 'Courier New', monospace",
+        "msg_padding": 6,
+        "author_weight": "700",
+        "timestamp_opacity": 0.7,
+        "text_color": "#00ff00",
+        "author_color": "#00cc00",
+        "mention_color": "#ffff00",
+        "scanlines": True,
+        "glow": False,
+    },
+    "Dark Blood": {
+        "description": "Tema vermelho-sangue escuro para horror/survival",
+        "bg_color": "#1a0000",
+        "bg_alpha": 65,
+        "border_color": "#8b0000",
+        "border_alpha": 55,
+        "border_width": 2,
+        "border_radius": 12,
+        "line_spacing": 5,
+        "font_weight": "500",
+        "font_family": "'Cinzel', 'Cormorant Garamond', serif",
+        "msg_padding": 8,
+        "author_weight": "600",
+        "timestamp_opacity": 0.5,
+        "text_color": "#ffcccc",
+        "author_color": "#ff6666",
+        "mention_color": "#ffd700",
+        "scanlines": False,
+        "glow": False,
+    },
+    "Ocean Deep": {
+        "description": "Azul oceano profundo, calmo e imersivo",
+        "bg_color": "#001428",
+        "bg_alpha": 60,
+        "border_color": "#00d4ff",
+        "border_alpha": 45,
+        "border_width": 1,
+        "border_radius": 16,
+        "line_spacing": 4,
+        "font_weight": "400",
+        "font_family": "'DM Sans', 'Outfit', sans-serif",
+        "msg_padding": 7,
+        "author_weight": "500",
+        "timestamp_opacity": 0.5,
+        "text_color": "#e0f7ff",
+        "author_color": "#80e5ff",
+        "mention_color": "#ffd700",
+        "scanlines": False,
+        "glow": False,
+    },
+    "Sunset Glow": {
+        "description": "Gradiente laranja/rosa estilo pôr do sol",
+        "bg_color": "#2d1323",
+        "bg_alpha": 60,
+        "border_color": "#ff6b35",
+        "border_alpha": 50,
+        "border_width": 2,
+        "border_radius": 20,
+        "line_spacing": 5,
+        "font_weight": "500",
+        "font_family": "'Poppins', 'Fredoka One', sans-serif",
+        "msg_padding": 8,
+        "author_weight": "600",
+        "timestamp_opacity": 0.5,
+        "text_color": "#ffe8d6",
+        "author_color": "#ffb380",
+        "mention_color": "#ffd700",
+        "scanlines": False,
+        "glow": False,
+    },
+    "Matrix Code": {
+        "description": "Verde matrix com fonte monoespaçada, ideal para dev/coding streams",
+        "bg_color": "#000800",
+        "bg_alpha": 55,
+        "border_color": "#00ff41",
+        "border_alpha": 40,
+        "border_width": 1,
+        "border_radius": 0,
+        "line_spacing": 2,
+        "font_weight": "400",
+        "font_family": "'Share Tech Mono', 'IBM Plex Mono', monospace",
+        "msg_padding": 5,
+        "author_weight": "700",
+        "timestamp_opacity": 0.6,
+        "text_color": "#00ff41",
+        "author_color": "#00cc33",
+        "mention_color": "#ffff00",
+        "scanlines": True,
+        "glow": False,
+    },
+    "Pastel Dream": {
+        "description": "Cores pastel suaves, estilo kawaii/cozy",
+        "bg_color": "#2a1f3d",
+        "bg_alpha": 55,
+        "border_color": "#c8a2ff",
+        "border_alpha": 45,
+        "border_width": 2,
+        "border_radius": 24,
+        "line_spacing": 6,
+        "font_weight": "400",
+        "font_family": "'Comfortaa', 'Nunito', sans-serif",
+        "msg_padding": 10,
+        "author_weight": "500",
+        "timestamp_opacity": 0.5,
+        "text_color": "#f0e6ff",
+        "author_color": "#d8b4fe",
+        "mention_color": "#f0abfc",
+        "scanlines": False,
+        "glow": False,
+    },
+    "Industrial Steel": {
+        "description": "Cinza metálico frio, minimalista e profissional",
+        "bg_color": "#1e1e1e",
+        "bg_alpha": 65,
+        "border_color": "#888888",
+        "border_alpha": 40,
+        "border_width": 1,
+        "border_radius": 6,
+        "line_spacing": 4,
+        "font_weight": "400",
+        "font_family": "'Roboto', 'Source Sans Pro', sans-serif",
+        "msg_padding": 6,
+        "author_weight": "500",
+        "timestamp_opacity": 0.6,
+        "text_color": "#e0e0e0",
+        "author_color": "#bbbbbb",
+        "mention_color": "#ffd700",
+        "scanlines": False,
+        "glow": False,
+    },
+    "Arcade Neon": {
+        "description": "Neon rosa/ciano vibrante estilo arcade 80s",
+        "bg_color": "#0d001a",
+        "bg_alpha": 70,
+        "border_color": "#ff00ff",
+        "border_alpha": 60,
+        "border_width": 2,
+        "border_radius": 8,
+        "line_spacing": 4,
+        "font_weight": "600",
+        "font_family": "'Press Start 2P', 'VT323', monospace",
+        "msg_padding": 6,
+        "author_weight": "700",
+        "timestamp_opacity": 0.5,
+        "text_color": "#ffff00",
+        "author_color": "#ff00ff",
+        "mention_color": "#00ffff",
+        "glow": True,
+        "scanlines": False,
+    },
+    "Forest Night": {
+        "description": "Verde floresta escuro, natural e relaxante",
+        "bg_color": "#081408",
+        "bg_alpha": 60,
+        "border_color": "#2e8b57",
+        "border_alpha": 50,
+        "border_width": 1,
+        "border_radius": 14,
+        "line_spacing": 5,
+        "font_weight": "400",
+        "font_family": "'Merriweather', 'Source Serif Pro', serif",
+        "msg_padding": 8,
+        "author_weight": "500",
+        "timestamp_opacity": 0.5,
+        "text_color": "#c8e6c9",
+        "author_color": "#81c784",
+        "mention_color": "#ffd700",
+        "scanlines": False,
+        "glow": False,
+    },
+    "Monochrome Pro": {
+        "description": "Preto e branco puro, máximo contraste e legibilidade",
+        "bg_color": "#000000",
+        "bg_alpha": 75,
+        "border_color": "#ffffff",
+        "border_alpha": 30,
+        "border_width": 1,
+        "border_radius": 4,
+        "line_spacing": 4,
+        "font_weight": "400",
+        "font_family": "'Helvetica Neue', 'Arial', sans-serif",
+        "msg_padding": 6,
+        "author_weight": "600",
+        "timestamp_opacity": 0.7,
+        "text_color": "#ffffff",
+        "author_color": "#cccccc",
+        "mention_color": "#ffff00",
+        "scanlines": False,
+        "glow": False,
+    },
+    "Custom": {
+        "description": "Totalmente personalizável — configure tudo abaixo",
+        "bg_color": "#0c0e12",
+        "bg_alpha": 45,
+        "border_color": "#ffffff",
+        "border_alpha": 12,
+        "border_width": 1,
+        "border_radius": 10,
+        "line_spacing": 4,
+        "font_weight": "500",
+        "font_family": "'IBM Plex Sans', 'Inter', system-ui, sans-serif",
+        "msg_padding": 6,
+        "author_weight": "600",
+        "timestamp_opacity": 0.6,
+        "text_color": "#e6edf3",
+        "author_color": "#58a6ff",
+        "mention_color": "#f59e0b",
+        "scanlines": False,
+        "glow": False,
     },
 }
 
@@ -82,6 +350,7 @@ def build_injected_css(cfg: dict, interactive: bool = False) -> str:
     theme_name = cfg.get("theme", "Ghost Glass")
     theme = THEMES.get(theme_name, THEMES["Ghost Glass"])
 
+    # Core theme values (with config overrides)
     bg_alpha = int(cfg.get("bg_alpha", theme["bg_alpha"]))
     bg_css = _hex_to_rgba(cfg.get("bg_color", theme["bg_color"]), bg_alpha)
 
@@ -92,7 +361,18 @@ def build_injected_css(cfg: dict, interactive: bool = False) -> str:
 
     radius_px = max(0, min(32, int(cfg.get("border_radius", theme["border_radius"]))))
     spacing_px = max(0, min(16, int(cfg.get("line_spacing", theme["line_spacing"]))))
-    font_weight = theme["font_weight"]
+    font_weight = cfg.get("font_weight", theme["font_weight"])
+    font_family = cfg.get("font_family", theme.get("font_family", "'IBM Plex Sans', 'Inter', system-ui, sans-serif"))
+    msg_padding = int(cfg.get("msg_padding", theme.get("msg_padding", 6)))
+    author_weight = cfg.get("author_weight", theme.get("author_weight", "600"))
+    timestamp_opacity = float(cfg.get("timestamp_opacity", theme.get("timestamp_opacity", 0.6)))
+    text_color = cfg.get("text_color", theme.get("text_color", "#e6edf3"))
+    author_color = cfg.get("author_color", theme.get("author_color", "#58a6ff"))
+    
+    # scanlines and glow: use theme default unless explicitly overridden in config
+    # If key not in config, user didn't explicitly set it - use theme default
+    scanlines = cfg.get("scanlines", theme.get("scanlines", False))
+    glow = cfg.get("glow", theme.get("glow", False))
 
     mention_hex = cfg.get("mention_color", "#f59e0b")
     mention_bg = _hex_to_rgba(mention_hex, 20)
@@ -149,14 +429,54 @@ def build_injected_css(cfg: dict, interactive: bool = False) -> str:
 
     shadow_rules = ""
     if text_shadow:
-        shadow_rules = """
+        shadow_rules = f"""
         .chat-line__message,
         .chat-line__status,
         yt-live-chat-text-message-renderer,
-        .chat-entry {
+        .chat-entry {{
             text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.98),
                          0 0 6px rgba(0, 0, 0, 0.88) !important;
+        }}
+        """
+
+    # Scanlines effect (CRT/Matrix themes)
+    scanlines_css = ""
+    if scanlines:
+        scanlines_css = """
+        html::before {
+            content: "";
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            pointer-events: none;
+            z-index: 9999;
+            background: repeating-linear-gradient(
+                0deg,
+                rgba(0,0,0,0.15),
+                rgba(0,0,0,0.15) 1px,
+                transparent 1px,
+                transparent 3px
+            );
+            opacity: 0.6;
         }
+        """
+
+    # Glow effect (Arcade Neon)
+    glow_css = ""
+    if glow:
+        glow_css = f"""
+        .chat-line__message,
+        .chat-line__status,
+        .chat-author__display-name,
+        #author-name {{
+            text-shadow: 
+                0 0 5px {author_color},
+                0 0 10px {author_color},
+                0 0 20px {author_color},
+                1px 1px 2px rgba(0,0,0,0.9) !important;
+        }}
+        .chat-line__message {{
+            color: {text_color} !important;
+        }}
         """
 
     css = f"""
@@ -167,6 +487,8 @@ def build_injected_css(cfg: dict, interactive: bool = False) -> str:
             border-radius: {radius_px}px !important;
             box-sizing: border-box !important;
             overflow: hidden !important;
+            font-family: {font_family} !important;
+            color: {text_color} !important;
         }}
         #root, .stream-chat, .chat-room, .chat-room__content,
         .chat-list--default, .chat-shell,
@@ -177,9 +499,21 @@ def build_injected_css(cfg: dict, interactive: bool = False) -> str:
         .chat-line__message,
         yt-live-chat-text-message-renderer {{
             font-weight: {font_weight} !important;
-            padding-top: {spacing_px}px !important;
-            padding-bottom: {spacing_px}px !important;
+            padding: {msg_padding}px {spacing_px}px !important;
             transition: opacity 0.8s ease !important;
+            color: {text_color} !important;
+        }}
+        .chat-author__display-name,
+        #author-name,
+        .chat-author__name {{
+            font-weight: {author_weight} !important;
+            color: {author_color} !important;
+        }}
+        .chat-line__timestamp,
+        [data-a-target="chat-timestamp"],
+        #timestamp {{
+            opacity: {timestamp_opacity} !important;
+            color: {text_color} !important;
         }}
         .obs-ghost-mention {{
             background: {mention_bg} !important;
@@ -191,6 +525,8 @@ def build_injected_css(cfg: dict, interactive: bool = False) -> str:
             opacity: 0.12 !important;
         }}
         ::-webkit-scrollbar {{ display: none !important; }}
+        {scanlines_css}
+        {glow_css}
         {chrome_rules}
         {badge_rules}
         {ts_rules}

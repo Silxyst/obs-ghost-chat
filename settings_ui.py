@@ -215,6 +215,34 @@ class SettingsDialog(QDialog):
 
         layout.addWidget(grp)
 
+        grp_dual = QGroupBox("Chat Duplo (Collab / Co-Stream)")
+        dual_form = QFormLayout(grp_dual)
+
+        self.dual_enabled_cb = QCheckBox("Ativar segundo chat (juntar 2 canais na mesma tela)")
+        dual_form.addRow(self.dual_enabled_cb)
+
+        self.dual_layout_cb = QComboBox()
+        self.dual_layout_cb.addItem("Empilhado (Em cima / Embaixo)", "vertical")
+        self.dual_layout_cb.addItem("Lado a Lado (Esquerda / Direita)", "horizontal")
+        dual_form.addRow("Divisão:", self.dual_layout_cb)
+
+        self.dual_plat_cb = QComboBox()
+        self.dual_plat_cb.addItems(["Twitch", "YouTube", "Kick", "URL Customizada"])
+        self.dual_plat_cb.currentTextChanged.connect(self._on_dual_platform_change)
+        dual_form.addRow("Plataforma 2:", self.dual_plat_cb)
+
+        self.dual_channel_input = QLineEdit()
+        self.dual_channel_input.setPlaceholderText("Canal ou ID da live do amigo")
+        self.lbl_dual_ch = QLabel("Canal / ID 2:")
+        dual_form.addRow(self.lbl_dual_ch, self.dual_channel_input)
+
+        self.dual_custom_input = QLineEdit()
+        self.dual_custom_input.setPlaceholderText("https://...")
+        self.lbl_dual_custom = QLabel("URL Completa 2:")
+        dual_form.addRow(self.lbl_dual_custom, self.dual_custom_input)
+
+        layout.addWidget(grp_dual)
+
         info = QLabel(
             "Dica: Você não precisa adicionar nada nas cenas do OBS.\n"
             "O overlay usa uma janela própria invisível para capturas de tela."
@@ -262,6 +290,17 @@ class SettingsDialog(QDialog):
         color_row.addStretch()
         form.addRow("Cores:", color_row)
 
+        # Advanced color customization
+        color_row2 = QHBoxLayout()
+        self.text_color_btn = ColorButton("#e6edf3", self._emit_live_preview)
+        self.author_color_btn = ColorButton("#58a6ff", self._emit_live_preview)
+        color_row2.addWidget(QLabel("Texto:"))
+        color_row2.addWidget(self.text_color_btn)
+        color_row2.addWidget(QLabel("Autor:"))
+        color_row2.addWidget(self.author_color_btn)
+        color_row2.addStretch()
+        form.addRow("Cores Avançadas:", color_row2)
+
         self.bg_alpha_slider, _, bga_row = self._make_slider(0, 95, "%")
         form.addRow("Opacidade do Fundo:", bga_row)
 
@@ -282,6 +321,49 @@ class SettingsDialog(QDialog):
 
         self.spacing_slider, _, sp_row = self._make_slider(0, 14, "px")
         form.addRow("Espaço entre Mensagens:", sp_row)
+
+        # Font family selector
+        self.font_family_cb = QComboBox()
+        self.font_family_cb.addItems([
+            "'IBM Plex Sans', 'Inter', system-ui, sans-serif",
+            "'Inter', system-ui, sans-serif",
+            "'JetBrains Mono', 'Fira Code', monospace",
+            "'Orbitron', 'Rajdhani', sans-serif",
+            "'Nunito', 'Quicksand', sans-serif",
+            "'DM Sans', 'Outfit', sans-serif",
+            "'Poppins', 'Fredoka One', sans-serif",
+            "'Share Tech Mono', 'IBM Plex Mono', monospace",
+            "'Comfortaa', 'Nunito', sans-serif",
+            "'Roboto', 'Source Sans Pro', sans-serif",
+            "'Press Start 2P', 'VT323', monospace",
+            "'Merriweather', 'Source Serif Pro', serif",
+            "'Cinzel', 'Cormorant Garamond', serif",
+            "'Helvetica Neue', 'Arial', sans-serif",
+            "'VT323', 'Press Start 2P', 'Courier New', monospace",
+        ])
+        self.font_family_cb.currentTextChanged.connect(self._emit_live_preview)
+        form.addRow("Fonte:", self.font_family_cb)
+
+        # Typography sliders
+        self.msg_padding_slider, _, mp_row = self._make_slider(0, 20, "px")
+        form.addRow("Padding da Mensagem:", mp_row)
+
+        self.author_weight_cb = QComboBox()
+        self.author_weight_cb.addItems(["400", "500", "600", "700", "800", "900"])
+        self.author_weight_cb.currentTextChanged.connect(self._emit_live_preview)
+        form.addRow("Peso do Autor:", self.author_weight_cb)
+
+        self.timestamp_opacity_slider, _, to_row = self._make_slider(0, 100, "%")
+        form.addRow("Opacidade Timestamp:", to_row)
+
+        # Effects checkboxes
+        self.scanlines_cb = QCheckBox("Scanlines (estilo CRT/Terminal)")
+        self.scanlines_cb.stateChanged.connect(self._emit_live_preview)
+        form.addRow(self.scanlines_cb)
+
+        self.glow_cb = QCheckBox("Glow Neon (brilho nas letras)")
+        self.glow_cb.stateChanged.connect(self._emit_live_preview)
+        form.addRow(self.glow_cb)
 
         layout.addWidget(grp)
         layout.addStretch()
@@ -443,6 +525,15 @@ class SettingsDialog(QDialog):
         self.custom_input.setText(c.get("custom_url", ""))
         self._on_platform_change(self.platform_cb.currentText())
 
+        self.dual_enabled_cb.setChecked(c.get("dual_enabled", False))
+        dl_idx = self.dual_layout_cb.findData(c.get("dual_layout", "vertical"))
+        if dl_idx >= 0:
+            self.dual_layout_cb.setCurrentIndex(dl_idx)
+        self.dual_plat_cb.setCurrentText(c.get("dual_platform", "Twitch"))
+        self.dual_channel_input.setText(c.get("dual_channel", ""))
+        self.dual_custom_input.setText(c.get("dual_custom_url", ""))
+        self._on_dual_platform_change(self.dual_plat_cb.currentText())
+
         idx = self.theme_cb.findData(c.get("theme", "Ghost Glass"))
         if idx >= 0:
             self.theme_cb.setCurrentIndex(idx)
@@ -450,6 +541,8 @@ class SettingsDialog(QDialog):
         self.bg_color_btn.set_color(c.get("bg_color", "#0c0e12"))
         self.border_color_btn.set_color(c.get("border_color", "#ffffff"))
         self.mention_color_btn.set_color(c.get("mention_color", "#f59e0b"))
+        self.text_color_btn.set_color(c.get("text_color", "#e6edf3"))
+        self.author_color_btn.set_color(c.get("author_color", "#58a6ff"))
 
         self.bg_alpha_slider.setValue(int(c.get("bg_alpha", 45)))
         self.border_alpha_slider.setValue(int(c.get("border_alpha", 12)))
@@ -458,6 +551,24 @@ class SettingsDialog(QDialog):
         self.opacity_slider.setValue(int(c.get("opacity", 0.95) * 100))
         self.zoom_slider.setValue(int(c.get("zoom", 1.0) * 100))
         self.spacing_slider.setValue(int(c.get("line_spacing", 4)))
+
+        # Font family
+        font_family = c.get("font_family", "'IBM Plex Sans', 'Inter', system-ui, sans-serif")
+        ff_idx = self.font_family_cb.findText(font_family)
+        if ff_idx >= 0:
+            self.font_family_cb.setCurrentIndex(ff_idx)
+
+        # Typography
+        self.msg_padding_slider.setValue(int(c.get("msg_padding", 6)))
+        author_weight = str(c.get("author_weight", "600"))
+        aw_idx = self.author_weight_cb.findText(author_weight)
+        if aw_idx >= 0:
+            self.author_weight_cb.setCurrentIndex(aw_idx)
+        self.timestamp_opacity_slider.setValue(int(c.get("timestamp_opacity", 0.6) * 100))
+
+        # Effects
+        self.scanlines_cb.setChecked(c.get("scanlines", False))
+        self.glow_cb.setChecked(c.get("glow", False))
 
         self.hide_chrome_cb.setChecked(c.get("hide_chrome", True))
         self.hide_badges_cb.setChecked(c.get("hide_badges", False))
@@ -504,6 +615,22 @@ class SettingsDialog(QDialog):
         self.border_width_slider.setValue(meta["border_width"])
         self.radius_slider.setValue(meta["border_radius"])
         self.spacing_slider.setValue(meta["line_spacing"])
+        # New theme fields
+        self.mention_color_btn.set_color(meta.get("mention_color", "#f59e0b"))
+        self.text_color_btn.set_color(meta.get("text_color", "#e6edf3"))
+        self.author_color_btn.set_color(meta.get("author_color", "#58a6ff"))
+        font_family = meta.get("font_family", "'IBM Plex Sans', 'Inter', system-ui, sans-serif")
+        ff_idx = self.font_family_cb.findText(font_family)
+        if ff_idx >= 0:
+            self.font_family_cb.setCurrentIndex(ff_idx)
+        self.msg_padding_slider.setValue(meta.get("msg_padding", 6))
+        author_weight = str(meta.get("author_weight", "600"))
+        aw_idx = self.author_weight_cb.findText(author_weight)
+        if aw_idx >= 0:
+            self.author_weight_cb.setCurrentIndex(aw_idx)
+        self.timestamp_opacity_slider.setValue(int(meta.get("timestamp_opacity", 0.6) * 100))
+        self.scanlines_cb.setChecked(meta.get("scanlines", False))
+        self.glow_cb.setChecked(meta.get("glow", False))
         self._loading = False
         self._emit_live_preview()
 
@@ -514,6 +641,13 @@ class SettingsDialog(QDialog):
         self.btn_detect.setVisible(plat == "Twitch")
         self.lbl_custom.setVisible(is_custom)
         self.custom_input.setVisible(is_custom)
+
+    def _on_dual_platform_change(self, plat: str):
+        is_custom = plat == "URL Customizada"
+        self.lbl_dual_ch.setVisible(not is_custom)
+        self.dual_channel_input.setVisible(not is_custom)
+        self.lbl_dual_custom.setVisible(is_custom)
+        self.dual_custom_input.setVisible(is_custom)
 
     def _detect_obs(self):
         ch = detect_obs_twitch_channel()
@@ -641,6 +775,11 @@ class SettingsDialog(QDialog):
         self.cfg["platform"] = self.platform_cb.currentText()
         self.cfg["channel"] = self.channel_input.text().strip()
         self.cfg["custom_url"] = self.custom_input.text().strip()
+        self.cfg["dual_enabled"] = self.dual_enabled_cb.isChecked()
+        self.cfg["dual_layout"] = self.dual_layout_cb.currentData()
+        self.cfg["dual_platform"] = self.dual_plat_cb.currentText()
+        self.cfg["dual_channel"] = self.dual_channel_input.text().strip()
+        self.cfg["dual_custom_url"] = self.dual_custom_input.text().strip()
         self.cfg["theme"] = self.theme_cb.currentData()
         self.cfg["bg_color"] = self.bg_color_btn.color()
         self.cfg["bg_alpha"] = self.bg_alpha_slider.value()
@@ -652,6 +791,15 @@ class SettingsDialog(QDialog):
         self.cfg["opacity"] = self.opacity_slider.value() / 100.0
         self.cfg["zoom"] = self.zoom_slider.value() / 100.0
         self.cfg["line_spacing"] = self.spacing_slider.value()
+        # New customization fields
+        self.cfg["text_color"] = self.text_color_btn.color()
+        self.cfg["author_color"] = self.author_color_btn.color()
+        self.cfg["font_family"] = self.font_family_cb.currentText()
+        self.cfg["msg_padding"] = self.msg_padding_slider.value()
+        self.cfg["author_weight"] = self.author_weight_cb.currentText()
+        self.cfg["timestamp_opacity"] = self.timestamp_opacity_slider.value() / 100.0
+        self.cfg["scanlines"] = self.scanlines_cb.isChecked()
+        self.cfg["glow"] = self.glow_cb.isChecked()
         self.cfg["hide_chrome"] = self.hide_chrome_cb.isChecked()
         self.cfg["hide_badges"] = self.hide_badges_cb.isChecked()
         self.cfg["hide_timestamps"] = self.hide_ts_cb.isChecked()

@@ -22,7 +22,7 @@ if _preload_config().get("save_vram", True):
 os.environ.setdefault("QTWEBENGINE_CHROMIUM_FLAGS", " ".join(_chromium_flags))
 
 from PySide6.QtCore import QByteArray, QDateTime, QPoint, QProcess, QRect, Qt, QTimer, QUrl
-from PySide6.QtGui import QAction, QColor, QIcon, QPainter, QPixmap
+from PySide6.QtGui import QAction, QColor, QCursor, QFont, QIcon, QPainter, QPixmap
 from PySide6.QtNetwork import QLocalServer, QLocalSocket, QNetworkCookie
 from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile, QWebEngineSettings
 from PySide6.QtWebEngineWidgets import QWebEngineView
@@ -34,7 +34,7 @@ from PySide6.QtWidgets import (
     QMainWindow,
     QMenu,
     QPushButton,
-    QSizeGrip,
+    QSplitter,
     QSystemTrayIcon,
     QVBoxLayout,
     QWidget,
@@ -50,6 +50,7 @@ from overlay_core import (
     HotkeyFilter,
     bring_to_front,
     build_chat_url,
+    build_dual_chat_url,
     load_config,
     play_alert_sound,
     resource_path,
@@ -112,6 +113,9 @@ class ChatOverlay(QMainWindow):
         self.interactive = False
         self.hidden_by_user = False
         self._drag_pos: QPoint | None = None
+        self._resize_pos: QPoint | None = None
+        self._resize_mode = None
+        self._resize_margin = 10  # pixels from edge to start resize
 
         self.setWindowTitle("OBS Ghost Chat")
         self.setWindowFlags(
@@ -205,41 +209,134 @@ class ChatOverlay(QMainWindow):
         self.profile.setCachePath(os.path.join(PROFILE_DIR, "cache"))
         self.profile.setHttpCacheMaximumSize(25 * 1024 * 1024)
 
+        self.splitter = QSplitter(Qt.Vertical, self.container)
+        self.splitter.setHandleWidth(4)
+        self.splitter.setStyleSheet("QSplitter::handle { background: rgba(56, 139, 253, 0.35); }")
+
         self.web = QWebEngineView()
         self.web_page = OverlayWebPage(
             self.profile, self.web, self._open_popup_browser, self._on_chat_event
         )
-        s = self.web_page.settings()
-        s.setAttribute(QWebEngineSettings.WebAttribute.WebGLEnabled, False)
-        s.setAttribute(QWebEngineSettings.WebAttribute.Accelerated2dCanvasEnabled, False)
-        s.setAttribute(QWebEngineSettings.WebAttribute.PluginsEnabled, False)
-        s.setAttribute(QWebEngineSettings.WebAttribute.TouchIconsEnabled, False)
+        self._configure_web_settings(self.web_page)
         self.web.setPage(self.web_page)
         self.web_page.setBackgroundColor(QColor(0, 0, 0, 0))
         self.web.loadFinished.connect(self._on_load_finished)
-        self.main_layout.addWidget(self.web)
+        self.splitter.addWidget(self.web)
 
-        # Bottom resize bar (visible when unlocked)
+        self.web2 = QWebEngineView()
+        self.web2_page = OverlayWebPage(
+            self.profile, self.web2, self._open_popup_browser, self._on_chat_event
+        )
+        self._configure_web_settings(self.web2_page)
+        self.web2.setPage(self.web2_page)
+        self.web2_page.setBackgroundColor(QColor(0, 0, 0, 0))
+        self.web2.loadFinished.connect(self._on_load_finished)
+        self.web2.hide()
+        self.splitter.addWidget(self.web2)
+
+        self.main_layout.addWidget(self.splitter)
+
+        # Bottom resize bar with corner and center handles (visible when unlocked)
         self.bottom_bar = QWidget()
-        self.bottom_bar.setFixedHeight(16)
+        self.bottom_bar.setFixedHeight(20)
         self.bottom_bar.setStyleSheet(
             "background-color: rgba(15, 17, 23, 215); "
             "border-bottom-left-radius: 8px; border-bottom-right-radius: 8px;"
         )
         bot = QHBoxLayout(self.bottom_bar)
-        bot.setContentsMargins(8, 0, 2, 0)
-        hint = QLabel("Arraste a barra acima para mover • Redimensione aqui ↘")
-        hint.setStyleSheet("color: #8b949e; font-size: 9px;")
-        bot.addWidget(hint)
+        bot.setContentsMargins(4, 0, 4, 0)
+        bot.setSpacing(4)
+        
+        # Left corner handle — resize width (←)
+        self._width_left_handle = QLabel("←")
+        self._width_left_handle.setFixedSize(20, 16)
+        self._width_left_handle.setAlignment(Qt.AlignCenter)
+        self._width_left_handle.setStyleSheet("""
+            QLabel {
+                color: #ffcc00;
+                font-size: 11px;
+                font-weight: bold;
+                background: rgba(0, 0, 0, 0.3);
+                border: 1px solid #555;
+                border-radius: 4px;
+            }
+            QLabel:hover {
+                background: rgba(255, 255, 255, 0.25);
+                border-color: #ffcc00;
+            }
+        """)
+        self._width_left_handle.setCursor(Qt.SizeHorCursor)
+        self._width_left_handle.installEventFilter(self)
+        bot.addWidget(self._width_left_handle)
+        
         bot.addStretch()
-        self.grip = QSizeGrip(self.bottom_bar)
-        bot.addWidget(self.grip)
+        
+        # Height resize handle (centered)
+        self._height_handle = QLabel("↑↓")
+        self._height_handle.setFixedSize(28, 16)
+        self._height_handle.setAlignment(Qt.AlignCenter)
+        self._height_handle.setStyleSheet("""
+            QLabel {
+                color: #ffcc00;
+                font-size: 13px;
+                font-weight: bold;
+                background: rgba(0, 0, 0, 0.3);
+                border: 1px solid #555;
+                border-radius: 4px;
+            }
+            QLabel:hover {
+                background: rgba(255, 255, 255, 0.25);
+                border-color: #ffcc00;
+            }
+        """)
+        self._height_handle.setCursor(Qt.SizeVerCursor)
+        self._height_handle.installEventFilter(self)
+        bot.addWidget(self._height_handle)
+        
+        bot.addStretch()
+        
+        # Right corner handle — resize width (→)
+        self._width_right_handle = QLabel("→")
+        self._width_right_handle.setFixedSize(20, 16)
+        self._width_right_handle.setAlignment(Qt.AlignCenter)
+        self._width_right_handle.setStyleSheet("""
+            QLabel {
+                color: #ffcc00;
+                font-size: 11px;
+                font-weight: bold;
+                background: rgba(0, 0, 0, 0.3);
+                border: 1px solid #555;
+                border-radius: 4px;
+            }
+            QLabel:hover {
+                background: rgba(255, 255, 255, 0.25);
+                border-color: #ffcc00;
+            }
+        """)
+        self._width_right_handle.setCursor(Qt.SizeHorCursor)
+        self._width_right_handle.installEventFilter(self)
+        bot.addWidget(self._width_right_handle)
+        
         self.main_layout.addWidget(self.bottom_bar)
 
+        # Instalar event filter para capturar eventos de mouse em todo o container
+        self.container.installEventFilter(self)
+        self.web.installEventFilter(self)
+        if self.web2:
+            self.web2.installEventFilter(self)
+
         self.current_url = ""
+        self.current_url2 = ""
         self._css_timer = QTimer(self)
         self._css_timer.setSingleShot(True)
         self._css_timer.timeout.connect(self._inject_css)
+
+        # Resize state
+        self._resize_active = False
+        self._resize_type = None  # "width" or "height"
+        self._resize_side = None  # "left" or "right" for width resize
+        self._resize_start_pos = None
+        self._resize_start_geo = None
 
         self.apply_config(reload_url=True)
         self._setup_tray()
@@ -354,8 +451,18 @@ class ChatOverlay(QMainWindow):
         self.osd_label.show()
         self._osd_timer.start(1300)
 
+    def _configure_web_settings(self, page: QWebEnginePage):
+        s = page.settings()
+        s.setAttribute(QWebEngineSettings.WebAttribute.WebGLEnabled, False)
+        s.setAttribute(QWebEngineSettings.WebAttribute.Accelerated2dCanvasEnabled, False)
+        s.setAttribute(QWebEngineSettings.WebAttribute.PluginsEnabled, False)
+        s.setAttribute(QWebEngineSettings.WebAttribute.TouchIconsEnabled, False)
+
     def _inject_css(self):
-        self.web_page.runJavaScript(build_injected_css(self.cfg, self.interactive))
+        js = build_injected_css(self.cfg, self.interactive)
+        self.web_page.runJavaScript(js)
+        if self.cfg.get("dual_enabled", False):
+            self.web2_page.runJavaScript(js)
 
     def _on_load_finished(self, ok: bool):
         if ok:
@@ -364,12 +471,17 @@ class ChatOverlay(QMainWindow):
 
     def apply_config(self, reload_url: bool = False):
         self.setWindowOpacity(self.cfg.get("opacity", 0.95))
-        self.web.setZoomFactor(self.cfg.get("zoom", 1.0))
+        zoom = self.cfg.get("zoom", 1.0)
+        self.web.setZoomFactor(zoom)
+        self.web2.setZoomFactor(zoom)
 
         hk_lock = self.cfg.get("hotkey_lock", "F8")
         hk_hide = self.cfg.get("hotkey_hide", "F9")
         ch = self.cfg.get("channel", "sil_xyst")
-        self.title_lbl.setText(f"{ch}  •  {hk_lock}: Travar  •  {hk_hide}: Ocultar")
+        dual_on = self.cfg.get("dual_enabled", False)
+        ch2 = self.cfg.get("dual_channel", "").strip()
+        title_ch = f"{ch} + {ch2}" if (dual_on and ch2) else ch
+        self.title_lbl.setText(f"{title_ch}  •  {hk_lock}: Travar  •  {hk_hide}: Ocultar")
 
         excl = self.cfg.get("exclude_from_capture", True)
         self.obs_badge.setVisible(excl)
@@ -381,6 +493,20 @@ class ChatOverlay(QMainWindow):
         else:
             self._inject_css()
 
+        if dual_on:
+            orient = Qt.Horizontal if self.cfg.get("dual_layout") == "horizontal" else Qt.Vertical
+            self.splitter.setOrientation(orient)
+            self.web2.show()
+            new_url2 = build_dual_chat_url(self.cfg)
+            if reload_url or new_url2 != self.current_url2:
+                self.current_url2 = new_url2
+                self.web2.setUrl(QUrl(new_url2))
+        else:
+            self.web2.hide()
+            if self.current_url2:
+                self.current_url2 = ""
+                self.web2.setUrl(QUrl("about:blank"))
+
         hwnd = int(self.winId())
         set_capture_exclusion(hwnd, excl)
         if self.locked and not self.interactive:
@@ -389,7 +515,22 @@ class ChatOverlay(QMainWindow):
     def _apply_preview(self, preview_cfg: dict):
         self.cfg = dict(preview_cfg)
         self.setWindowOpacity(self.cfg.get("opacity", 0.95))
-        self.web.setZoomFactor(self.cfg.get("zoom", 1.0))
+        zoom = self.cfg.get("zoom", 1.0)
+        self.web.setZoomFactor(zoom)
+        
+        dual_on = self.cfg.get("dual_enabled", False)
+        if dual_on:
+            self.web2.show()
+            zoom2 = self.cfg.get("zoom", 1.0)
+            self.web2.setZoomFactor(zoom2)
+        else:
+            self.web2.hide()
+            
+        # Set orientation for dual chat
+        if dual_on:
+            orient = Qt.Horizontal if self.cfg.get("dual_layout") == "horizontal" else Qt.Vertical
+            self.splitter.setOrientation(orient)
+        
         self._inject_css()
 
     def toggle_lock(self):
@@ -400,14 +541,26 @@ class ChatOverlay(QMainWindow):
         if self.locked:
             self.top_bar.hide()
             self.bottom_bar.hide()
+            self._width_left_handle.hide()
+            self._width_right_handle.hide()
+            self._height_handle.hide()
             set_click_through(hwnd, True)
             self._save_geometry()
-            self.web_page.runJavaScript(build_scroll_bottom_js())
+            scroll_js = build_scroll_bottom_js()
+            self.web_page.runJavaScript(scroll_js)
+            if self.cfg.get("dual_enabled", False):
+                self.web2_page.runJavaScript(scroll_js)
             self._show_osd("🔒 TRAVADO — Cliques passam para o jogo")
         else:
             set_click_through(hwnd, False)
             self.top_bar.show()
             self.bottom_bar.show()
+            self._width_left_handle.show()
+            self._width_right_handle.show()
+            self._height_handle.show()
+            self._width_left_handle.raise_()
+            self._width_right_handle.raise_()
+            self._height_handle.raise_()
             self._show_osd("🔓 DESTRAVADO — Arraste ou configure")
         self._inject_css()
 
@@ -423,7 +576,10 @@ class ChatOverlay(QMainWindow):
             self._show_osd("⌨️ MODO INTERATIVO — Pode rolar/digitar")
         else:
             set_click_through(hwnd, True)
-            self.web_page.runJavaScript(build_scroll_bottom_js())
+            scroll_js = build_scroll_bottom_js()
+            self.web_page.runJavaScript(scroll_js)
+            if self.cfg.get("dual_enabled", False):
+                self.web2_page.runJavaScript(scroll_js)
             self._show_osd("🔒 TRAVADO — Cliques no jogo")
         self._inject_css()
 
@@ -545,20 +701,144 @@ class ChatOverlay(QMainWindow):
         self.cfg["height"] = geo.height()
         save_config(self.cfg)
 
-    def mousePressEvent(self, event):
-        if not self.locked and event.button() == Qt.LeftButton:
-            self._drag_pos = event.globalPosition().toPoint() - self.frameGeometry().topLeft()
-            event.accept()
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        # Layout handles positioning automatically via QHBoxLayout with stretches
+        # Just ensure they stay on top
+        if hasattr(self, '_width_left_handle') and self._width_left_handle:
+            self._width_left_handle.raise_()
+        if hasattr(self, '_width_right_handle') and self._width_right_handle:
+            self._width_right_handle.raise_()
+        if hasattr(self, '_height_handle') and self._height_handle:
+            self._height_handle.raise_()
 
-    def mouseMoveEvent(self, event):
-        if not self.locked and self._drag_pos is not None and event.buttons() & Qt.LeftButton:
-            self.move(event.globalPosition().toPoint() - self._drag_pos)
-            event.accept()
-
-    def mouseReleaseEvent(self, event):
-        if self._drag_pos is not None:
-            self._drag_pos = None
-            self._save_geometry()
+    def eventFilter(self, source, event):
+        from PySide6.QtCore import QEvent
+        
+        if event.type() == QEvent.MouseButtonPress and event.button() == Qt.LeftButton:
+            pos = event.globalPosition().toPoint()
+            
+            # Check if click is on height handle (bottom center)
+            if source is self._height_handle:
+                self._resize_active = True
+                self._resize_type = "height"
+                self._resize_start_pos = pos
+                geo = self.geometry()
+                self._resize_start_geo = QRect(geo.x(), geo.y(), geo.width(), geo.height())
+                event.accept()
+                return True
+            
+            # Check if click is on left corner handle (width resize from left)
+            if source is self._width_left_handle:
+                self._resize_active = True
+                self._resize_type = "width"
+                self._resize_side = "left"
+                self._resize_start_pos = pos
+                geo = self.geometry()
+                self._resize_start_geo = QRect(geo.x(), geo.y(), geo.width(), geo.height())
+                event.accept()
+                return True
+            
+            # Check if click is on right corner handle (width resize from right)
+            if source is self._width_right_handle:
+                self._resize_active = True
+                self._resize_type = "width"
+                self._resize_side = "right"
+                self._resize_start_pos = pos
+                geo = self.geometry()
+                self._resize_start_geo = QRect(geo.x(), geo.y(), geo.width(), geo.height())
+                event.accept()
+                return True
+            
+            # Drag window from top bar or bottom bar (not from chat area)
+            if not self.locked and source in (self.top_bar, self.bottom_bar, self.container):
+                local_pos = self.mapFromGlobal(pos)
+                if local_pos.y() < 40 or local_pos.y() > self.container.height() - 20:
+                    self._drag_pos = pos - self.frameGeometry().topLeft()
+                    event.accept()
+                    return True
+        
+        elif event.type() == QEvent.MouseMove:
+            pos = event.globalPosition().toPoint()
+            
+            # Active resize - width handle
+            if self._resize_active and self._resize_type == "width":
+                if self._resize_start_pos is not None:
+                    dx = pos.x() - self._resize_start_pos.x()
+                    geo = self._resize_start_geo
+                    min_w = 200
+                    new_w = geo.width() + dx
+                    if new_w >= min_w:
+                        if self._resize_side == "left":
+                            # Resize from left: keep right edge fixed, move left edge
+                            # Dragging left (dx < 0) = window grows left, so x decreases (add negative dx)
+                            # Dragging right (dx > 0) = window shrinks from left, so x increases
+                            new_x = geo.x() + dx
+                            self.setGeometry(new_x, geo.y(), new_w, geo.height())
+                        else:
+                            # Resize from right: keep x fixed, width changes
+                            self.setGeometry(geo.x(), geo.y(), new_w, geo.height())
+                    else:
+                        if self._resize_side == "left":
+                            # At minimum width, right edge is fixed
+                            new_x = geo.x() + geo.width() - min_w
+                            self.setGeometry(new_x, geo.y(), min_w, geo.height())
+                        else:
+                            self.setGeometry(geo.x(), geo.y(), min_w, geo.height())
+                event.accept()
+                return True
+            
+            # Active resize - height handle
+            if self._resize_active and self._resize_type == "height":
+                if self._resize_start_pos is not None:
+                    dy = pos.y() - self._resize_start_pos.y()
+                    geo = self._resize_start_geo
+                    min_h = 100
+                    new_h = geo.height() + dy
+                    if new_h >= min_h:
+                        self.setGeometry(geo.x(), geo.y(), geo.width(), new_h)
+                event.accept()
+                return True
+            
+            # Drag window
+            if self._drag_pos and (event.buttons() & Qt.LeftButton):
+                new_pos = pos - self._drag_pos
+                geo = self.geometry()
+                self.setGeometry(new_pos.x(), new_pos.y(), geo.width(), geo.height())
+                event.accept()
+                return True
+            
+            # Update cursor when hovering handles
+            if source is self._height_handle:
+                self._height_handle.setCursor(Qt.SizeVerCursor)
+                event.accept()
+                return True
+            if source is self._width_left_handle:
+                self._width_left_handle.setCursor(Qt.SizeHorCursor)
+                event.accept()
+                return True
+            if source is self._width_right_handle:
+                self._width_right_handle.setCursor(Qt.SizeHorCursor)
+                event.accept()
+                return True
+        
+        elif event.type() == QEvent.MouseButtonRelease and event.button() == Qt.LeftButton:
+            if self._resize_active:
+                self._resize_active = False
+                self._resize_type = None
+                self._resize_side = None
+                self._resize_start_pos = None
+                self._resize_start_geo = None
+                self._save_geometry()
+                event.accept()
+                return True
+            if self._drag_pos is not None:
+                self._drag_pos = None
+                self._save_geometry()
+                event.accept()
+                return True
+        
+        return super().eventFilter(source, event)
 
     def close_app(self):
         self._save_geometry()
@@ -566,6 +846,8 @@ class ChatOverlay(QMainWindow):
             user32.UnregisterHotKey(None, hk_id)
         self.web.setPage(None)
         self.web_page.deleteLater()
+        self.web2.setPage(None)
+        self.web2_page.deleteLater()
         QApplication.quit()
 
 
