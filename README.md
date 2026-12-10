@@ -2,7 +2,7 @@
 
 # 👻 OBS Ghost Chat
 
-### Seu chat ao vivo sobre o jogo. Sem precisar sair da gameplay.
+Seu chat ao vivo sobre o jogo. Sem precisar sair da gameplay.
 
 [![Windows 10/11](https://img.shields.io/badge/Windows-10%20%2F%2011-0078D4?style=for-the-badge&logo=windows&logoColor=white)](https://www.microsoft.com/windows)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/downloads/)
@@ -47,7 +47,7 @@ Quando habilitada, a opção **Invisível na captura** solicita ao Windows a exc
 
 <div align="center">
 
-<img src="assets/obs-ghost-chat-obs-shield.svg" alt="Diagrama ilustrativo da diferença entre a tela do jogador e a saída da captura" width="100%">
+<img src="assets/obs-ghost-chat-obs-shield.svg" alt="Diagrama ilustrativo da diferença entre a tela do jogador e a saída da captura">
 
 </div>
 
@@ -62,12 +62,12 @@ As ilustrações deste README usam SVG vetorial. Algumas incluem animações lev
 | Recurso | O que faz |
 |---|---|
 | 👻 **Exclusão de captura** | Solicita ao Windows que exclua a janela de capturas compatíveis |
-| 🖱️ **Click-through** | Permite que o mouse atravesse o overlay quando ele está bloqueado |
+| 🖱️ **Click-through** | Permite que o mouse atravesse o overlay quando está bloqueado |
 | 🎮 **Sempre no topo** | Mantém o chat sobre as janelas do jogo |
 | 🌐 **Múltiplas plataformas** | Twitch, YouTube, Kick e URL personalizada |
 | 🔐 **Login integrado** | Abre uma janela de login para autenticar e interagir com o chat |
 | 📡 **Detecção do OBS** | Tenta identificar o canal Twitch salvo nos perfis locais do OBS Studio |
-| 🎨 **Temas e personalização** | Cinco temas, cores, transparência, bordas, espaçamento e prévia ao vivo |
+| 🎨 **Temas e personalização** | 16 temas com efeitos scanlines/glow e cores personalizáveis |
 | 🧹 **Filtros de chat** | Oculta bots configurados, comandos, badges e horários |
 | 🔔 **Alertas sonoros** | Notificações discretas para menções e novas mensagens |
 | ⏳ **Auto-Fade** | Esmaece mensagens antigas automaticamente |
@@ -81,7 +81,7 @@ As ilustrações deste README usam SVG vetorial. Algumas incluem animações lev
 
 <div align="center">
 
-<img src="assets/obs-ghost-chat-themes.svg" alt="Visão geral dos cinco temas do OBS Ghost Chat" width="100%">
+<img src="assets/obs-ghost-chat-themes.svg" alt="Visão geral dos temas do OBS Ghost Chat" width="100%">
 
 </div>
 
@@ -92,8 +92,34 @@ As ilustrações deste README usam SVG vetorial. Algumas incluem animações lev
 | **Cyber Neon** | Fundo escuro com detalhes neon | Setups com estética gamer |
 | **Minimalist Compact** | Mensagens mais próximas | Chats movimentados |
 | **Streamer Frosted** | Azul-escuro com bordas suaves | Leitura confortável |
+| **Retro CRT** | Linhas de monitor antigo estilo CRT | Estilo retrô/nostálgico |
+| **Dark Blood** | Vermelho sangue escuro | Temas de horror/survival |
+| **Ocean Deep** | Azul oceano profundo | Visual calmo e imersivo |
+| **Sunset Glow** | Laranja/rosa pôr do sol | Estética quente/crepúsculo |
+| **Matrix Code** | Verde matrix monoespaçado | Dev/coding streams |
+| **Pastel Dream** | Cores pastel suaves | Estilo kawaii/cozy |
+| **Industrial Steel** | Cinza metálico frio | Minimalista/profissional |
+| **Arcade Neon** | Neon rosa/ciano estilo arcade | Estilo arcade anos 80 |
+| **Forest Night** | Verde floresta escuro | Natural/religiante |
+| **Monochrome Pro** | Preto e branco puro | Máximo contraste/legibilidade |
+| **Custom** | Totalmente personalizável | Controle total das configurações |
 
-Além dos presets, você pode ajustar cores, opacidade, bordas, arredondamento, tamanho do texto e espaçamento. A prévia permite conferir as mudanças antes de salvá-las.
+### Personalização Avançada
+
+Além de escolher um tema preset, você pode ajustar:
+
+| Opção | Descrição |
+|---|---|
+| **Cor do Texto** | Cor das mensagens do chat |
+| **Cor do Autor** | Cor do nome do autor da mensagem |
+| **Fonte** | Família de fonte (IBM Plex Sans, Inter, etc.) |
+| **Padding da Mensagem** | Espaço interno ao redor das mensagens |
+| **Peso do Autor** | Negrito/regular do nome do autor |
+| **Opacidade do Timestamp** | Quão transparente está a data/hora |
+| **Scanlines** | Linhas de monitor sobrepostas (ativo em Retro CRT e Matrix Code) |
+| **Glow** | Efeito de brilho ao redor do texto (ativo em Arcade Neon) |
+
+A prévia ao vivo permite conferir todas as mudanças antes de salvá-las.
 
 ## 🚀 Instalação
 
@@ -177,7 +203,7 @@ start_overlay.bat
 
 <div align="center">
 
-<img src="assets/obs-ghost-chat-modes.svg" alt="Demonstração dos modos de bloqueio, ocultação e interação" width="100%">
+<img src="assets/obs-ghost-chat-modes.svg" alt="Demonstração dos modos de bloqueio, ocultação e interação">
 
 </div>
 
@@ -288,7 +314,7 @@ obs-ghost-chat/
 
 - Se estiver usando o código-fonte, confirme a versão do Python e instale novamente as dependências.
 - Feche uma instância anterior do OBS Ghost Chat.
-- Se o problema persistir, abra uma issue com a mensagem de erro e os passos para reproduzi-lo. Não anexe `config.json` nem `profile_data`.
+- Se o problema persistir, abra uma issue com a mensagem de erro e os passos para reproduzi-lo. Remova nomes de usuário, tokens, cookies e outros dados pessoais dos logs.
 
 </details>
 
@@ -318,4 +344,5 @@ Este projeto está licenciado sob os termos da [MIT License](LICENSE).
 
 Se o projeto foi útil, considere deixar uma ⭐ no GitHub.
 
+</div>
 </div>
