@@ -21,7 +21,7 @@ if _preload_config().get("save_vram", True):
 
 os.environ.setdefault("QTWEBENGINE_CHROMIUM_FLAGS", " ".join(_chromium_flags))
 
-from PySide6.QtCore import QByteArray, QDateTime, QPoint, QProcess, QRect, Qt, QTimer, QUrl
+from PySide6.QtCore import QAbstractAnimation, QByteArray, QDateTime, QEasingCurve, QPoint, QProcess, QPropertyAnimation, QRect, Qt, QTimer, QUrl
 from PySide6.QtGui import QAction, QColor, QCursor, QFont, QIcon, QPainter, QPen, QPixmap
 from PySide6.QtNetwork import QLocalServer, QLocalSocket, QNetworkCookie
 from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile, QWebEngineSettings
@@ -29,6 +29,7 @@ from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import (
     QApplication,
     QDialog,
+    QGraphicsOpacityEffect,
     QHBoxLayout,
     QLabel,
     QMainWindow,
@@ -199,9 +200,15 @@ class ChatOverlay(QMainWindow):
             "padding: 5px 14px; font-size: 11px; font-weight: bold;"
         )
         self.osd_label.hide()
+        self._osd_effect = QGraphicsOpacityEffect(self.osd_label)
+        self.osd_label.setGraphicsEffect(self._osd_effect)
+        self._osd_effect.setOpacity(1.0)
+        self._osd_anim = QPropertyAnimation(self._osd_effect, b"opacity", self)
+        self._osd_anim.setDuration(180)
+        self._osd_anim.setEasingCurve(QEasingCurve.OutCubic)
         self._osd_timer = QTimer(self)
         self._osd_timer.setSingleShot(True)
-        self._osd_timer.timeout.connect(self.osd_label.hide)
+        self._osd_timer.timeout.connect(self._hide_osd)
 
         # Persistent WebEngine profile (capped HTTP cache to prevent bloat)
         os.makedirs(PROFILE_DIR, exist_ok=True)
@@ -278,6 +285,15 @@ class ChatOverlay(QMainWindow):
             "color: #9da7b3; font-size: 9px; background: transparent; border: none;"
         )
         self._stats_label.setFixedHeight(16)
+        self._stats_effect = QGraphicsOpacityEffect(self._stats_label)
+        self._stats_label.setGraphicsEffect(self._stats_effect)
+        self._stats_effect.setOpacity(1.0)
+        self._stats_pulse = QPropertyAnimation(self._stats_effect, b"opacity", self)
+        self._stats_pulse.setDuration(900)
+        self._stats_pulse.setStartValue(0.45)
+        self._stats_pulse.setEndValue(1.0)
+        self._stats_pulse.setEasingCurve(QEasingCurve.InOutSine)
+        self._stats_pulse.setLoopCount(-1)
         bot.addWidget(self._stats_label)
 
         bot.addStretch()
@@ -503,8 +519,36 @@ class ChatOverlay(QMainWindow):
         x = max(8, (self.width() - self.osd_label.width()) // 2)
         self.osd_label.move(x, 12)
         self.osd_label.raise_()
+        self._osd_anim.stop()
+        self._osd_effect.setOpacity(0.0)
         self.osd_label.show()
-        self._osd_timer.start(1300)
+        self._osd_anim.setStartValue(0.0)
+        self._osd_anim.setEndValue(1.0)
+        self._osd_anim.start()
+        self._osd_timer.start(1500)
+
+    def _hide_osd(self):
+        if not self.osd_label.isVisible():
+            return
+        self._osd_anim.stop()
+        try:
+            self._osd_anim.finished.disconnect()
+        except Exception:
+            pass
+        self._osd_anim.setStartValue(self._osd_effect.opacity())
+        self._osd_anim.setEndValue(0.0)
+
+        def _on_finished():
+            try:
+                self._osd_anim.finished.disconnect(_on_finished)
+            except Exception:
+                pass
+            if self._osd_effect.opacity() <= 0.05:
+                self.osd_label.hide()
+                self._osd_effect.setOpacity(1.0)
+
+        self._osd_anim.finished.connect(_on_finished)
+        self._osd_anim.start()
 
     def _configure_web_settings(self, page: QWebEnginePage):
         s = page.settings()
@@ -643,12 +687,21 @@ class ChatOverlay(QMainWindow):
         if not hasattr(self, '_stats_label'):
             return
         import time
+        reconnecting = bool(getattr(self, '_main_retry_timer', None) and self._main_retry_timer.isActive())
         if not self._connected:
-            if getattr(self, '_main_retry_timer', None) and self._main_retry_timer.isActive():
+            if reconnecting:
                 self._stats_label.setText("? reconectando...")
+                if hasattr(self, '_stats_pulse') and self._stats_pulse.state() != QAbstractAnimation.Running:
+                    self._stats_pulse.start()
             else:
                 self._stats_label.setText("? desconectado")
+                if hasattr(self, '_stats_pulse'):
+                    self._stats_pulse.stop()
+                    self._stats_effect.setOpacity(1.0)
             return
+        if hasattr(self, '_stats_pulse'):
+            self._stats_pulse.stop()
+            self._stats_effect.setOpacity(1.0)
         if self._last_msg_at is None:
             ago = "--"
         else:
