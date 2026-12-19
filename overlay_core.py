@@ -3,6 +3,7 @@
 import ctypes
 import glob
 import json
+import math
 import os
 import re
 import sys
@@ -24,6 +25,7 @@ WM_HOTKEY = 0x0312
 HOTKEY_LOCK_ID = 1
 HOTKEY_HIDE_ID = 2
 HOTKEY_INTERACT_ID = 3
+HOTKEY_SIZE_ID = 4
 
 HOTKEY_MAP = {
     "F6": 0x75,
@@ -36,9 +38,29 @@ HOTKEY_MAP = {
     "Home": 0x24,
     "PageUp": 0x21,
     "PageDown": 0x22,
+    "F3": 0x72,  # cycle overlay size; appended last to keep existing IDs stable
 }
 
 user32 = ctypes.windll.user32
+
+# Without explicit prototypes ctypes defaults every argument to int. On 64-bit
+# Windows a PySide6 winId() is a full-width HWND and gets truncated/sign-extended,
+# making click-through and capture exclusion silently fail.
+user32.GetWindowLongW.argtypes = [wintypes.HWND, ctypes.c_int]
+user32.GetWindowLongW.restype = ctypes.c_long
+user32.SetWindowLongW.argtypes = [wintypes.HWND, ctypes.c_int, ctypes.c_long]
+user32.SetWindowLongW.restype = ctypes.c_long
+user32.SetWindowDisplayAffinity.argtypes = [wintypes.HWND, wintypes.DWORD]
+user32.SetWindowDisplayAffinity.restype = wintypes.BOOL
+user32.SetWindowPos.argtypes = [
+    wintypes.HWND, wintypes.HWND,
+    ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, wintypes.UINT,
+]
+user32.SetWindowPos.restype = wintypes.BOOL
+user32.RegisterHotKey.argtypes = [wintypes.HWND, ctypes.c_int, wintypes.UINT, wintypes.UINT]
+user32.RegisterHotKey.restype = wintypes.BOOL
+user32.UnregisterHotKey.argtypes = [wintypes.HWND, ctypes.c_int]
+user32.UnregisterHotKey.restype = wintypes.BOOL
 
 if getattr(sys, "frozen", False):
     BASE_DIR = os.path.join(
@@ -112,8 +134,81 @@ DEFAULT_CONFIG = {
     "hotkey_lock": "F8",
     "hotkey_hide": "F9",
     "hotkey_interact": "F10",
+    "hotkey_size": "F3",
     "saved_profiles": {},
 }
+
+
+def _coerce_value(default, value):
+    """Coerce a JSON value to the default's type so bad config cannot crash Qt."""
+    if value is None:
+        return default
+    if isinstance(default, bool):
+        if isinstance(value, bool):
+            return value
+        if isinstance(value, str):
+            return value.strip().lower() in ("1", "true", "yes", "sim", "on")
+        return bool(value)
+    if isinstance(default, int) and not isinstance(default, bool):
+        if isinstance(value, bool):
+            return default
+        try:
+            return int(float(value))
+        except (TypeError, ValueError, OverflowError):
+            return default
+    if isinstance(default, float):
+        if isinstance(value, bool):
+            return default
+        try:
+            result = float(value)
+            return result if math.isfinite(result) else default
+        except (TypeError, ValueError, OverflowError):
+            return default
+    if isinstance(default, dict):
+        return dict(value) if isinstance(value, dict) else default
+    if isinstance(default, str):
+        return value if isinstance(value, str) else default
+    return value
+
+
+def merge_config(base: dict, incoming) -> dict:
+    """Return a fresh config dict with incoming values coerced against base."""
+    merged = dict(base)
+    if not isinstance(incoming, dict):
+        return merged
+    for key, value in incoming.items():
+        merged[key] = _coerce_value(base[key], value) if key in base else value
+    return merged
+
+
+def _safe_profile_name(name) -> str | None:
+    """Reject empty, overly long or path-containing profile names."""
+    if not isinstance(name, str):
+        return None
+    cleaned = name.strip()
+    if not cleaned or cleaned in (".", "..") or len(cleaned) > 80:
+        return None
+    if any(ch in cleaned for ch in ("/", "\\", "\x00", os.sep)):
+        return None
+    return cleaned
+
+
+def _safe_profile_path(name, path=None) -> str | None:
+    """Return an absolute path inside PROFILE_DIR, or None for unsafe input."""
+    clean_name = _safe_profile_name(name)
+    if clean_name is None:
+        return None
+    candidate = os.path.abspath(str(path or os.path.join(PROFILE_DIR, clean_name + ".json")))
+    root = os.path.abspath(PROFILE_DIR)
+    try:
+        if os.path.commonpath([root, candidate]) != root:
+            return None
+    except ValueError:
+        return None
+    # A profile must map to its own file, never another profile/config file.
+    if os.path.basename(candidate) != clean_name + ".json":
+        return None
+    return candidate
 
 
 def detect_obs_twitch_channel() -> str | None:
@@ -185,7 +280,9 @@ def _build_url_for(platform: str, channel: str, custom: str) -> str:
         ch = ch_clean.lstrip("@").split("/")[-1]
         return f"https://kick.com/popout/{ch}/chat"
     safe_custom = normalize_custom_url(custom_clean)
-    return safe_custom or "https://www.twitch.tv/popout/twitch/chat?popout="
+    if safe_custom and is_safe_url(safe_custom):
+        return safe_custom
+    return "https://www.twitch.tv/popout/twitch/chat?popout="
 
 
 def build_chat_url(cfg: dict) -> str:
@@ -212,8 +309,11 @@ def load_config() -> dict:
     if os.path.exists(CONFIG_PATH):
         try:
             with open(CONFIG_PATH, "r", encoding="utf-8") as f:
-                cfg.update(json.load(f))
-        except (OSError, json.JSONDecodeError):
+                loaded = json.load(f)
+            # A syntactically valid JSON list/number used to raise here and
+            # crash the app at import time. Coerce every known field too.
+            cfg = merge_config(DEFAULT_CONFIG, loaded)
+        except (OSError, json.JSONDecodeError, ValueError, TypeError):
             pass
     else:
         detected = detect_obs_twitch_channel()
@@ -237,25 +337,22 @@ def save_profile(profile_name: str, cfg: dict) -> bool:
     Profiles are stored in PROFILE_DIR/<name>.json.
     Returns True on success, False if profile name is empty or already exists.
     """
-    if not profile_name or not profile_name.strip():
+    profile_path = _safe_profile_path(profile_name)
+    if profile_path is None:
         return False
-    profile_path = os.path.join(PROFILE_DIR, f"{profile_name}.json")
     try:
         os.makedirs(PROFILE_DIR, exist_ok=True)
-        # Merge with defaults and save
-        profile_cfg = {**DEFAULT_CONFIG, **cfg}
+        profile_cfg = merge_config(DEFAULT_CONFIG, cfg)
         with open(profile_path, "w", encoding="utf-8") as f:
             json.dump(profile_cfg, f, indent=2, ensure_ascii=False)
-        # Update config's saved_profiles to include this new profile
-        cfg["saved_profiles"] = cfg.get("saved_profiles", {})
-        cfg["saved_profiles"][profile_name] = profile_path
-        # Persist the updated config
-        save_config(cfg)
-        # Also update DEFAULT_CONFIG's saved_profiles for future loads
-        default_cfg = dict(DEFAULT_CONFIG)
-        default_cfg["saved_profiles"] = default_cfg.get("saved_profiles", {})
-        default_cfg["saved_profiles"][profile_name] = profile_path
-        save_config(default_cfg)
+        # Persist once. Writing DEFAULT_CONFIG afterwards used to wipe all
+        # user settings and mutate the shared default dict (shallow copy).
+        saved_cfg = merge_config(DEFAULT_CONFIG, cfg)
+        profiles = saved_cfg.get("saved_profiles")
+        profiles = dict(profiles) if isinstance(profiles, dict) else {}
+        profiles[_safe_profile_name(profile_name)] = profile_path
+        saved_cfg["saved_profiles"] = profiles
+        save_config(saved_cfg)
         return True
     except OSError:
         return False
@@ -266,15 +363,14 @@ def load_profile(profile_name: str) -> dict | None:
 
     Returns None if profile not found or on error.
     """
-    if not profile_name or not profile_name.strip():
-        return None
     profiles = load_profiles()
-    profile_path = profiles.get(profile_name)
-    if profile_path and os.path.exists(profile_path):
+    profile_path = _safe_profile_path(profile_name, profiles.get(profile_name))
+    if profile_path and os.path.isfile(profile_path):
         try:
             with open(profile_path, "r", encoding="utf-8") as f:
-                return json.load(f)
-        except (OSError, json.JSONDecodeError):
+                data = json.load(f)
+            return merge_config(DEFAULT_CONFIG, data) if isinstance(data, dict) else None
+        except (OSError, json.JSONDecodeError, ValueError):
             pass
     return None
 
@@ -284,30 +380,22 @@ def delete_profile(profile_name: str) -> bool:
 
     Returns True on success, False if profile not found.
     """
-    if not profile_name or not profile_name.strip():
-        return False
     profiles = load_profiles()
-    profile_path = profiles.get(profile_name)
-    if profile_path and os.path.exists(profile_path):
+    profile_path = _safe_profile_path(profile_name, profiles.get(profile_name))
+    if profile_path and os.path.isfile(profile_path):
         try:
             os.remove(profile_path)
-            # Also remove from saved_profiles in config
-            cfg = load_config()
-            if profile_name in cfg.get("saved_profiles", {}):
-                del cfg["saved_profiles"][profile_name]
-                save_config(cfg)
-            # Remove from profiles dict and re-save
-            del profiles[profile_name]
-            # Rebuild saved_profiles in DEFAULT_CONFIG
-            default_cfg = dict(DEFAULT_CONFIG)
-            default_cfg["saved_profiles"] = {
-                k: v for k, v in profiles.items()
-            }
-            save_config(default_cfg)
-            return True
         except OSError:
             return False
-    return False
+    # Update the config without rewriting it with pristine defaults (the old
+    # code destroyed every user setting on profile deletion).
+    cfg = load_config()
+    saved = cfg.get("saved_profiles")
+    saved = dict(saved) if isinstance(saved, dict) else {}
+    saved.pop(_safe_profile_name(profile_name) or profile_name, None)
+    cfg["saved_profiles"] = saved
+    save_config(cfg)
+    return True
 
 
 def load_profiles() -> dict:
@@ -319,6 +407,8 @@ def load_profiles() -> dict:
     """
     cfg = load_config()
     saved = cfg.get("saved_profiles", {})
+    if not isinstance(saved, dict):
+        saved = {}
     # Also scan the profile directory for any .json files not yet in config
     if os.path.isdir(PROFILE_DIR):
         for fname in os.listdir(PROFILE_DIR):
@@ -326,11 +416,16 @@ def load_profiles() -> dict:
                 name = fname[:-5]  # strip .json
                 if name not in saved:
                     saved[name] = os.path.join(PROFILE_DIR, fname)
-    # Preserve any non-profile entries (shouldn't happen but be safe)
-    return {
-        k: v for k, v in saved.items()
-        if not k.startswith("_") and k != "DEFAULT_CONFIG"
-    }
+    # Never trust a path coming from config.json: a tampered entry must not
+    # let load_profile/delete_profile touch arbitrary files.
+    result = {}
+    for name, path in saved.items():
+        if not isinstance(name, str) or name.startswith("_") or name == "DEFAULT_CONFIG":
+            continue
+        safe_path = _safe_profile_path(name, path)
+        if safe_path:
+            result[name] = safe_path
+    return result
 
 
 def set_click_through(hwnd: int, enabled: bool) -> None:
@@ -405,41 +500,29 @@ def register_hotkey(hotkey_name: str, key_code: int) -> bool:
     Returns True if the hotkey was successfully registered.
     Note: This sets up the hotkey for the current process only.
     """
-    # Hotkey IDs start after the base 3 (lock, hide, interact)
-    hotkey_id = 4 + list(HOTKEY_MAP.values()).index(key_code) if key_code in HOTKEY_MAP.values() else 99
-    if hotkey_id >= 99:
-        # Assign a new ID
-        hotkey_id = 4  # Start from 4 after the base 3
-    # Try to register the hotkey
+    # Use the same deterministic ID scheme as unregister_hotkey().
     try:
-        user32.RegisterHotKey(
-            None, hotkey_id, 0, key_code
-        )
-        # Update the HOTKEY_MAP
-        # Find a free letter or use the key name
-        key_name = _key_code_to_name(key_code)
-        HOTKEY_MAP[key_name] = key_code
+        hotkey_id = 4 + list(HOTKEY_MAP.values()).index(key_code)
+    except ValueError:
+        return False
+    try:
+        if not user32.RegisterHotKey(None, hotkey_id, 0, key_code):
+            return False
+        HOTKEY_MAP[_key_code_to_name(key_code)] = key_code
         return True
-    except Exception:
+    except OSError:
         return False
 
 
 def unregister_hotkey(key_code: int) -> bool:
     """Unregister a previously registered hotkey."""
     try:
-        # Find the ID from the map reverse
-        hotkey_id = None
-        for name, kc in HOTKEY_MAP.items():
-            if kc == key_code:
-                # Map name to ID
-                base_ids = {"F6": 0x75, "F7": 0x76, "F8": 0x77, "F9": 0x78, "F10": 0x79, "F11": 0x7A}
-                if key_code in base_ids.values():
-                    hotkey_id = list(base_ids.values()).index(key_code) + 1  # +1 because lock is 1
-                break
-        if hotkey_id is not None:
-            user32.UnregisterHotKey(None, hotkey_id)
-        return True
-    except Exception:
+        hotkey_id = 4 + list(HOTKEY_MAP.values()).index(key_code)
+    except ValueError:
+        return False
+    try:
+        return bool(user32.UnregisterHotKey(None, hotkey_id))
+    except OSError:
         return False
 
 
@@ -452,11 +535,12 @@ def _key_code_to_name(key_code: int) -> str:
 class HotkeyFilter(QAbstractNativeEventFilter):
     """Global Windows hotkey listener for Lock, Hide, and Interactive modes."""
 
-    def __init__(self, on_lock, on_hide, on_interact):
+    def __init__(self, on_lock, on_hide, on_interact, on_size=None):
         super().__init__()
         self.on_lock = on_lock
         self.on_hide = on_hide
         self.on_interact = on_interact
+        self.on_size = on_size
 
     def nativeEventFilter(self, event_type, message):
         if event_type == b"windows_generic_MSG":
@@ -470,5 +554,8 @@ class HotkeyFilter(QAbstractNativeEventFilter):
                     return True, 0
                 if msg.wParam == HOTKEY_INTERACT_ID:
                     self.on_interact()
+                    return True, 0
+                if msg.wParam == HOTKEY_SIZE_ID and self.on_size:
+                    self.on_size()
                     return True, 0
         return False, 0

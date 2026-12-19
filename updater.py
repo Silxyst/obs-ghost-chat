@@ -34,7 +34,9 @@ def _parse_version(v: str) -> tuple[int, ...]:
             parts.append(int(p))
         except ValueError:
             break
-    return tuple(parts or [0])
+    # Pad so (1, 3) compares correctly with (1, 3, 0).
+    parts = (parts or [0]) + [0] * (3 - len(parts or [0]))
+    return tuple(parts)
 
 
 def is_newer(latest: str, current: str = APP_VERSION) -> bool:
@@ -101,7 +103,9 @@ def read_sha256_text(content: str) -> str:
 
 def download_file(url: str, dest: str, progress_cb=None, timeout: int = 30) -> None:
     req = urllib.request.Request(url, headers={"User-Agent": f"OBSGhostChat/{APP_VERSION}"})
-    os.makedirs(os.path.dirname(dest), exist_ok=True)
+    parent = os.path.dirname(os.path.abspath(dest))
+    if parent:
+        os.makedirs(parent, exist_ok=True)
     tmp = dest + ".part"
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         total = int(resp.headers.get("Content-Length") or 0)
@@ -164,6 +168,19 @@ def launch_swap_and_restart(staged_exe: str) -> None:
         raise RuntimeError("Não foi possível localizar o executável atual para atualizar.")
     if not os.path.exists(staged_exe):
         raise RuntimeError("Arquivo de atualização não encontrado.")
+    # Re-verify immediately before the swap (TOCTOU): the staged file could
+    # have been modified after stage_update() checked it.
+    sha_path = os.path.join(updates_dir(), SHA_ASSET)
+    if os.path.exists(sha_path):
+        try:
+            with open(sha_path, "r", encoding="utf-8", errors="ignore") as f:
+                expected = read_sha256_text(f.read())
+            if sha256_file(staged_exe).lower() != expected.lower():
+                raise RuntimeError(
+                    "A atualização foi alterada após o download. Instalação cancelada."
+                )
+        except OSError:
+            raise RuntimeError("Não foi possível reler o SHA256 da atualização.")
     if not _can_write_target_dir(target):
         raise RuntimeError(
             "Sem permissão para atualizar nesta pasta (ex.: Program Files). "
@@ -175,14 +192,19 @@ def launch_swap_and_restart(staged_exe: str) -> None:
     backup = target + ".bak"
     log = os.path.join(d, "update.log")
     pid = os.getpid()
+    # In a .cmd file a literal % starts variable expansion; double it so a
+    # path containing % doesn't get mangled.
+    def _bat(value: str) -> str:
+        return str(value).replace("%", "%%")
+
     # Bat waits for PID to exit, swaps, relaunches.
     content = f"""@echo off
 setlocal
 set "PID={pid}"
-set "TARGET={target}"
-set "STAGED={staged_exe}"
-set "BACKUP={backup}"
-set "LOG={log}"
+set "TARGET={_bat(target)}"
+set "STAGED={_bat(staged_exe)}"
+set "BACKUP={_bat(backup)}"
+set "LOG={_bat(log)}"
 :waitloop
 tasklist /FI "PID eq %PID%" | findstr /I "%PID%" >nul
 if not errorlevel 1 (

@@ -26,7 +26,7 @@ from PySide6.QtWidgets import (
 )
 
 from overlay_core import APP_VERSION, DEFAULT_CONFIG, HOTKEY_MAP, detect_obs_twitch_channel
-from themes import THEMES
+from themes import THEMES, safe_float, safe_hex, safe_int
 
 
 class ColorButton(QPushButton):
@@ -34,7 +34,7 @@ class ColorButton(QPushButton):
 
     def __init__(self, hex_color: str, on_change=None):
         super().__init__()
-        self._color = hex_color or "#0c0e12"
+        self._color = safe_hex(hex_color, "#0c0e12")
         self._on_change = on_change
         self.setFixedSize(64, 24)
         self.setCursor(Qt.PointingHandCursor)
@@ -45,7 +45,9 @@ class ColorButton(QPushButton):
         return self._color
 
     def set_color(self, hex_color: str):
-        self._color = hex_color
+        # Config values come from user-editable JSON; never let a bad value
+        # reach .upper()/the stylesheet and crash a Qt slot.
+        self._color = safe_hex(hex_color, "#0c0e12")
         self._update_style()
 
     def _update_style(self):
@@ -474,15 +476,22 @@ class SettingsDialog(QDialog):
         self.spin_y = QSpinBox()
         self.spin_y.setRange(-4000, 8000)
         self.spin_w = QSpinBox()
-        self.spin_w.setRange(200, 2500)
+        self.spin_w.setRange(120, 2500)
         self.spin_h = QSpinBox()
-        self.spin_h.setRange(180, 2200)
+        self.spin_h.setRange(80, 2200)
         for sp in (self.spin_x, self.spin_y, self.spin_w, self.spin_h):
             sp.valueChanged.connect(self._on_geo_spin_changed)
         for lbl_txt, sp in [("X:", self.spin_x), ("Y:", self.spin_y), ("L:", self.spin_w), ("A:", self.spin_h)]:
             geo_row.addWidget(QLabel(lbl_txt))
             geo_row.addWidget(sp)
         pos_v.addLayout(geo_row)
+
+        preset_sizes = QHBoxLayout()
+        for label, w, h in [("Mini 120×80", 120, 80), ("Compacto 200×140", 200, 140), ("Normal 370×520", 370, 520)]:
+            btn = QPushButton(label)
+            btn.clicked.connect(lambda _, w=w, h=h: self._apply_size_preset(w, h))
+            preset_sizes.addWidget(btn)
+        pos_v.addLayout(preset_sizes)
         layout.addWidget(grp_pos)
 
         grp_hk = QGroupBox("Atalhos Globais e Sistema")
@@ -523,6 +532,18 @@ class SettingsDialog(QDialog):
         hk_interact_row.addWidget(self.hk_interact_cb)
         hk_interact_row.addWidget(self.hk_interact_btn)
         form.addRow("Modo Interativo:", hk_interact_row)
+
+        # Hotkey Size (F3 by default) — cycles Mini/Compacto/Normal
+        hk_size_row = QHBoxLayout()
+        self.hk_size_cb = QComboBox()
+        self.hk_size_cb.addItems(list(HOTKEY_MAP.keys()))
+        self.hk_size_btn = QPushButton("...")
+        self.hk_size_btn.setFixedWidth(30)
+        self.hk_size_btn.setToolTip("Capturar tecla para este atalho")
+        self.hk_size_btn.clicked.connect(lambda: self._set_hotkey(self.hk_size_cb))
+        hk_size_row.addWidget(self.hk_size_cb)
+        hk_size_row.addWidget(self.hk_size_btn)
+        form.addRow("Tamanho da aba:", hk_size_row)
 
         self.exclude_cb = QCheckBox("Invisível na captura do OBS (WDA_EXCLUDEFROMCAPTURE)")
         form.addRow(self.exclude_cb)
@@ -577,18 +598,18 @@ class SettingsDialog(QDialog):
 
     def _load_into_widgets(self, c: dict):
         self._loading = True
-        self.platform_cb.setCurrentText(c.get("platform", "Twitch"))
-        self.channel_input.setText(c.get("channel", ""))
-        self.custom_input.setText(c.get("custom_url", ""))
+        self.platform_cb.setCurrentText(str(c.get("platform", "Twitch")))
+        self.channel_input.setText(str(c.get("channel", "")))
+        self.custom_input.setText(str(c.get("custom_url", "")))
         self._on_platform_change(self.platform_cb.currentText())
 
-        self.dual_enabled_cb.setChecked(c.get("dual_enabled", False))
+        self.dual_enabled_cb.setChecked(bool(c.get("dual_enabled", False)))
         dl_idx = self.dual_layout_cb.findData(c.get("dual_layout", "vertical"))
         if dl_idx >= 0:
             self.dual_layout_cb.setCurrentIndex(dl_idx)
-        self.dual_plat_cb.setCurrentText(c.get("dual_platform", "Twitch"))
-        self.dual_channel_input.setText(c.get("dual_channel", ""))
-        self.dual_custom_input.setText(c.get("dual_custom_url", ""))
+        self.dual_plat_cb.setCurrentText(str(c.get("dual_platform", "Twitch")))
+        self.dual_channel_input.setText(str(c.get("dual_channel", "")))
+        self.dual_custom_input.setText(str(c.get("dual_custom_url", "")))
         self._on_dual_platform_change(self.dual_plat_cb.currentText())
 
         idx = self.theme_cb.findData(c.get("theme", "Ghost Glass"))
@@ -601,27 +622,29 @@ class SettingsDialog(QDialog):
         self.text_color_btn.set_color(c.get("text_color", "#e6edf3"))
         self.author_color_btn.set_color(c.get("author_color", "#58a6ff"))
 
-        self.bg_alpha_slider.setValue(int(c.get("bg_alpha", 45)))
-        self.border_alpha_slider.setValue(int(c.get("border_alpha", 12)))
-        self.border_width_slider.setValue(int(c.get("border_width", 1)))
-        self.radius_slider.setValue(int(c.get("border_radius", 10)))
-        self.opacity_slider.setValue(int(c.get("opacity", 0.95) * 100))
-        self.zoom_slider.setValue(int(c.get("zoom", 1.0) * 100))
-        self.spacing_slider.setValue(int(c.get("line_spacing", 4)))
+        # Config is user-editable JSON: coerce every numeric value so a stray
+        # string/null cannot crash this Qt slot with ValueError/TypeError.
+        self.bg_alpha_slider.setValue(safe_int(c.get("bg_alpha", 45), 45))
+        self.border_alpha_slider.setValue(safe_int(c.get("border_alpha", 12), 12))
+        self.border_width_slider.setValue(safe_int(c.get("border_width", 1), 1))
+        self.radius_slider.setValue(safe_int(c.get("border_radius", 10), 10))
+        self.opacity_slider.setValue(int(safe_float(c.get("opacity", 0.95), 0.95) * 100))
+        self.zoom_slider.setValue(int(safe_float(c.get("zoom", 1.0), 1.0) * 100))
+        self.spacing_slider.setValue(safe_int(c.get("line_spacing", 4), 4))
 
         # Font family
-        font_family = c.get("font_family", "'IBM Plex Sans', 'Inter', system-ui, sans-serif")
+        font_family = str(c.get("font_family", "'IBM Plex Sans', 'Inter', system-ui, sans-serif"))
         ff_idx = self.font_family_cb.findText(font_family)
         if ff_idx >= 0:
             self.font_family_cb.setCurrentIndex(ff_idx)
 
         # Typography
-        self.msg_padding_slider.setValue(int(c.get("msg_padding", 6)))
+        self.msg_padding_slider.setValue(safe_int(c.get("msg_padding", 6), 6))
         author_weight = str(c.get("author_weight", "600"))
         aw_idx = self.author_weight_cb.findText(author_weight)
         if aw_idx >= 0:
             self.author_weight_cb.setCurrentIndex(aw_idx)
-        self.timestamp_opacity_slider.setValue(int(c.get("timestamp_opacity", 0.6) * 100))
+        self.timestamp_opacity_slider.setValue(int(safe_float(c.get("timestamp_opacity", 0.6), 0.6) * 100))
 
         # Effects
         self.scanlines_cb.setChecked(c.get("scanlines", False))
@@ -635,22 +658,23 @@ class SettingsDialog(QDialog):
         self.hide_bots_cb.setChecked(c.get("hide_bots", False))
         if hasattr(self, 'hide_twitch_rewards_cb'):
             self.hide_twitch_rewards_cb.setChecked(c.get("hide_twitch_rewards", False))
-        self.ignored_input.setText(c.get("ignored_users", "nightbot, streamelements, streamlabs, moobot, fossabot"))
-        self.hide_cmds_cb.setChecked(c.get("hide_commands", False))
-        self.snd_mention_cb.setChecked(c.get("sound_on_mention", True))
-        self.snd_msg_cb.setChecked(c.get("sound_on_message", False))
-        self.auto_fade_cb.setChecked(c.get("auto_fade", False))
-        self.fade_sec_slider.setValue(int(c.get("fade_seconds", 25)))
+        self.ignored_input.setText(str(c.get("ignored_users", "nightbot, streamelements, streamlabs, moobot, fossabot")))
+        self.hide_cmds_cb.setChecked(bool(c.get("hide_commands", False)))
+        self.snd_mention_cb.setChecked(bool(c.get("sound_on_mention", True)))
+        self.snd_msg_cb.setChecked(bool(c.get("sound_on_message", False)))
+        self.auto_fade_cb.setChecked(bool(c.get("auto_fade", False)))
+        self.fade_sec_slider.setValue(safe_int(c.get("fade_seconds", 25), 25))
 
         parent = self.parent()
-        self.spin_x.setValue(parent.x() if parent else int(c.get("x", 24)))
-        self.spin_y.setValue(parent.y() if parent else int(c.get("y", 120)))
-        self.spin_w.setValue(parent.width() if parent else int(c.get("width", 370)))
-        self.spin_h.setValue(parent.height() if parent else int(c.get("height", 520)))
+        self.spin_x.setValue(parent.x() if parent else safe_int(c.get("x", 24), 24))
+        self.spin_y.setValue(parent.y() if parent else safe_int(c.get("y", 120), 120))
+        self.spin_w.setValue(parent.width() if parent else safe_int(c.get("width", 370), 370))
+        self.spin_h.setValue(parent.height() if parent else safe_int(c.get("height", 520), 520))
 
-        self.hk_lock_cb.setCurrentText(c.get("hotkey_lock", "F8"))
-        self.hk_hide_cb.setCurrentText(c.get("hotkey_hide", "F9"))
-        self.hk_interact_cb.setCurrentText(c.get("hotkey_interact", "F10"))
+        self.hk_lock_cb.setCurrentText(str(c.get("hotkey_lock", "F8")))
+        self.hk_hide_cb.setCurrentText(str(c.get("hotkey_hide", "F9")))
+        self.hk_interact_cb.setCurrentText(str(c.get("hotkey_interact", "F10")))
+        self.hk_size_cb.setCurrentText(str(c.get("hotkey_size", "F3")))
         self.exclude_cb.setChecked(c.get("exclude_from_capture", True))
         self.vram_cb.setChecked(c.get("save_vram", True))
         self.osd_cb.setChecked(c.get("show_osd", True))
@@ -705,6 +729,10 @@ class SettingsDialog(QDialog):
 
     def _auto_detect_platform_from_text(self, text: str):
         """Auto-detect platform when a URL is pasted into the channel field."""
+        # Loading a config/profile also changes this text: never override the
+        # stored platform/custom_url in that case.
+        if self._loading:
+            return
         t = (text or "").strip().lower()
         if not t:
             return
@@ -780,6 +808,20 @@ class SettingsDialog(QDialog):
             self.spin_h.value(),
         )
 
+    def _apply_size_preset(self, width: int, height: int):
+        parent = self.parent()
+        if not parent:
+            return
+        geo = parent.geometry()
+        parent.setGeometry(geo.x(), geo.y(), int(width), int(height))
+        for spin, value in ((self.spin_w, width), (self.spin_h, height)):
+            blocked = spin.blockSignals(True)
+            spin.setValue(int(value))
+            spin.blockSignals(blocked)
+        updater = getattr(parent, "_update_compact_mode", None)
+        if updater:
+            updater()
+
     def _emit_live_preview(self):
         if not self._loading and self.preview_callback:
             self.preview_callback(self.get_config())
@@ -805,8 +847,24 @@ class SettingsDialog(QDialog):
 
     def _reset_defaults(self):
         reset_cfg = dict(DEFAULT_CONFIG)
+        reset_cfg["saved_profiles"] = dict(DEFAULT_CONFIG.get("saved_profiles", {}))
         reset_cfg["channel"] = self.channel_input.text().strip() or DEFAULT_CONFIG["channel"]
         self._load_into_widgets(reset_cfg)
+        # _load_into_widgets reads geometry from parent, so reset geometry
+        # explicitly afterwards to actually restore the defaults.
+        self._loading = True
+        self.spin_x.setValue(safe_int(DEFAULT_CONFIG.get("x", 24), 24))
+        self.spin_y.setValue(safe_int(DEFAULT_CONFIG.get("y", 120), 120))
+        self.spin_w.setValue(safe_int(DEFAULT_CONFIG.get("width", 370), 370))
+        self.spin_h.setValue(safe_int(DEFAULT_CONFIG.get("height", 520), 520))
+        self._loading = False
+        if self.parent():
+            self.parent().setGeometry(
+                safe_int(DEFAULT_CONFIG.get("x", 24), 24),
+                safe_int(DEFAULT_CONFIG.get("y", 120), 120),
+                safe_int(DEFAULT_CONFIG.get("width", 370), 370),
+                safe_int(DEFAULT_CONFIG.get("height", 520), 520),
+            )
         self._emit_live_preview()
 
     def _export_profile(self):
@@ -830,10 +888,12 @@ class SettingsDialog(QDialog):
         try:
             with open(path, "r", encoding="utf-8") as f:
                 data = json.load(f)
+            if not isinstance(data, dict):
+                raise ValueError("A raiz do arquivo deve ser um objeto JSON.")
             merged = {**DEFAULT_CONFIG, **data}
             self._load_into_widgets(merged)
             self._emit_live_preview()
-        except (OSError, json.JSONDecodeError) as exc:
+        except (OSError, json.JSONDecodeError, ValueError, TypeError) as exc:
             QMessageBox.warning(self, "Erro", f"Arquivo inválido:\n{exc}")
 
     def _refresh_profile_combo(self):
@@ -861,11 +921,21 @@ class SettingsDialog(QDialog):
         if not name or name not in profiles:
             return
         saved_profiles = dict(profiles)
-        merged = {**DEFAULT_CONFIG, **profiles[name], "saved_profiles": saved_profiles}
+        profile_cfg = profiles[name]
+        if not isinstance(profile_cfg, dict):
+            QMessageBox.warning(self, "Erro", "Perfil inválido.")
+            return
+        merged = {**DEFAULT_CONFIG, **profile_cfg, "saved_profiles": saved_profiles}
         self.cfg = merged
-        self._load_into_widgets(merged)
+        # Move the parent first: _load_into_widgets reads x/y/w/h from it when
+        # a parent exists, so this keeps the spin boxes in sync with the window.
         if self.parent():
-            self.parent().setGeometry(merged["x"], merged["y"], merged["width"], merged["height"])
+            x = safe_int(merged.get("x", 24), 24)
+            y = safe_int(merged.get("y", 120), 120)
+            w = safe_int(merged.get("width", 370), 370)
+            h = safe_int(merged.get("height", 520), 520)
+            self.parent().setGeometry(x, y, w, h)
+        self._load_into_widgets(merged)
         self._emit_live_preview()
 
     def _delete_named_profile(self):
@@ -937,6 +1007,7 @@ class SettingsDialog(QDialog):
         self.cfg["hotkey_lock"] = self.hk_lock_cb.currentText()
         self.cfg["hotkey_hide"] = self.hk_hide_cb.currentText()
         self.cfg["hotkey_interact"] = self.hk_interact_cb.currentText()
+        self.cfg["hotkey_size"] = self.hk_size_cb.currentText()
         self.cfg["exclude_from_capture"] = self.exclude_cb.isChecked()
         self.cfg["save_vram"] = self.vram_cb.isChecked()
         self.cfg["show_osd"] = self.osd_cb.isChecked()

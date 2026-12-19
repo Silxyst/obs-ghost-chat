@@ -5,7 +5,28 @@ import os
 import sys
 import threading
 import time
+from email.utils import parsedate_to_datetime
+
 import webview
+
+# Cookies that indicate a completed login on each supported platform.
+_AUTH_COOKIES = {
+    "auth-token",  # Twitch
+    "SAPISID", "SID", "HSID", "SSID", "APISID",  # YouTube/Google
+    "kick_session", "sessionid",  # Kick
+}
+
+
+def _expires_epoch(raw) -> int:
+    """Convert an http.cookiejar expiry string to epoch seconds (0 = session)."""
+    if not raw:
+        return 0
+    if isinstance(raw, (int, float)):
+        return int(raw)
+    try:
+        return int(parsedate_to_datetime(str(raw)).timestamp())
+    except (TypeError, ValueError, OverflowError):
+        return 0
 
 
 def _extract_cookies(window) -> list[dict]:
@@ -20,7 +41,7 @@ def _extract_cookies(window) -> list[dict]:
                     "path": morsel.get("path") or "/",
                     "secure": bool(morsel.get("secure")),
                     "httponly": bool(morsel.get("httponly")),
-                    "expires": morsel.get("expires") or "",
+                    "expires": _expires_epoch(morsel.get("expires")),
                 }
             )
     return items
@@ -44,6 +65,21 @@ def run_login(url: str, out_path: str) -> None:
     )
     window.events.closed += lambda: stop_event.set()
 
+    def _write_cookies(cookies):
+        # Atomic write + cleanup: a failed json.dump must not leave a stale
+        # .tmp file with session cookies on disk.
+        tmp = out_path + ".tmp"
+        try:
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(cookies, f, indent=2)
+            os.replace(tmp, out_path)
+        finally:
+            if os.path.exists(tmp):
+                try:
+                    os.remove(tmp)
+                except OSError:
+                    pass
+
     def poll_cookies():
         last_count = -1
         while not stop_event.is_set():
@@ -54,25 +90,22 @@ def run_login(url: str, out_path: str) -> None:
                 cookies = _extract_cookies(window)
                 if cookies and len(cookies) != last_count:
                     last_count = len(cookies)
-                    tmp = out_path + ".tmp"
-                    with open(tmp, "w", encoding="utf-8") as f:
-                        json.dump(cookies, f, indent=2)
-                    os.replace(tmp, out_path)
+                    _write_cookies(cookies)
 
                 names = {c["name"] for c in cookies}
                 current_url = (window.get_current_url() or "").lower()
-                if "auth-token" in names and "/login" not in current_url:
+                logged_in = bool(names & _AUTH_COOKIES) and "/login" not in current_url
+                if logged_in:
                     time.sleep(1.0)
-                    cookies = _extract_cookies(window)
-                    with open(out_path, "w", encoding="utf-8") as f:
-                        json.dump(cookies, f, indent=2)
+                    _write_cookies(_extract_cookies(window))
                     stop_event.set()
                     window.destroy()
                     break
             except Exception:
                 pass
 
-    webview.start(func=poll_cookies, private_mode=False)
+    # Private mode avoids persisting this login session in WebView2's profile.
+    webview.start(func=poll_cookies, private_mode=True)
 
 
 if __name__ == "__main__":

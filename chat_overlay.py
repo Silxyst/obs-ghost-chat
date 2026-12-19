@@ -19,7 +19,15 @@ _chromium_flags = [
 if _preload_config().get("save_vram", True):
     _chromium_flags.append("--disable-gpu")
 
-os.environ.setdefault("QTWEBENGINE_CHROMIUM_FLAGS", " ".join(_chromium_flags))
+# setdefault() left stale flags after a self-update relaunch (the child
+# inherits this environment) and ignored changes to "Economia de VRAM".
+# Always recompute our managed flags, preserving unrelated user flags.
+_MANAGED_FLAGS = set(_chromium_flags) | {"--disable-gpu"}
+_extra_flags = [
+    flag for flag in os.environ.get("QTWEBENGINE_CHROMIUM_FLAGS", "").split()
+    if flag not in _MANAGED_FLAGS
+]
+os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = " ".join(_chromium_flags + _extra_flags)
 
 from PySide6.QtCore import QAbstractAnimation, QByteArray, QDateTime, QEasingCurve, QObject, QPoint, QProcess, QPropertyAnimation, QRect, Qt, QThread, QTimer, QUrl, Signal
 from PySide6.QtGui import QAction, QColor, QCursor, QFont, QIcon, QPainter, QPen, QPixmap
@@ -36,6 +44,7 @@ from PySide6.QtWidgets import (
     QMenu,
     QProgressBar,
     QPushButton,
+    QSizePolicy,
     QSplitter,
     QSystemTrayIcon,
     QTextBrowser,
@@ -50,6 +59,7 @@ from overlay_core import (
     HOTKEY_INTERACT_ID,
     HOTKEY_LOCK_ID,
     HOTKEY_MAP,
+    HOTKEY_SIZE_ID,
     OFFICIAL_RELEASE_URL,
     PROFILE_DIR,
     HotkeyFilter,
@@ -70,6 +80,16 @@ from settings_ui import SettingsDialog
 from themes import build_injected_css, build_scroll_bottom_js
 
 INSTANCE_SERVER_NAME = "OBSGhostChatSingleInstance"
+
+# Smallest usable overlay. The Qt layout itself accepts 120x80; older limits
+# (200x180 in settings, 200x100 on handles) were only an interface restriction.
+MIN_OVERLAY_WIDTH = 120
+MIN_OVERLAY_HEIGHT = 80
+SIZE_PRESETS = (
+    ("Mini", 120, 80),
+    ("Compacto", 200, 140),
+    ("Normal", 370, 520),
+)
 
 
 class OverlayWebPage(QWebEnginePage):
@@ -263,12 +283,17 @@ class ChatOverlay(QMainWindow):
         self._resize_pos: QPoint | None = None
         self._resize_mode = None
         self._resize_margin = 10  # pixels from edge to start resize
+        self._size_preset_index = len(SIZE_PRESETS) - 1  # next F3 press starts at Mini
+        self._compact_mode = False
 
         self.setWindowTitle(f"OBS Ghost Chat v{APP_VERSION}")
         self.setWindowFlags(
             Qt.WindowStaysOnTopHint | Qt.FramelessWindowHint | Qt.Tool
         )
         self.setAttribute(Qt.WA_TranslucentBackground, True)
+        # The visible toolbar has a wide size hint; without an explicit zero
+        # minimum Qt silently clamps compact presets back to that width.
+        self.setMinimumSize(0, 0)
         self.setGeometry(
             self.cfg["x"],
             self.cfg["y"],
@@ -277,6 +302,7 @@ class ChatOverlay(QMainWindow):
         )
 
         self.container = QWidget(self)
+        self.container.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Ignored)
         self.setCentralWidget(self.container)
         self.main_layout = QVBoxLayout(self.container)
         self.main_layout.setContentsMargins(0, 0, 0, 0)
@@ -295,6 +321,10 @@ class ChatOverlay(QMainWindow):
 
         self.title_lbl = QLabel()
         self.title_lbl.setStyleSheet("color: #e6edf3; font-size: 11px; font-weight: bold;")
+        # Without this, the long status text forces a ~776 px minimum on the
+        # whole window, defeating compact sizes even when the bar is hidden.
+        self.title_lbl.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        self.title_lbl.setMinimumWidth(0)
         bar.addWidget(self.title_lbl)
 
         self.obs_badge = QLabel("OBS: INVISÍVEL")
@@ -303,6 +333,8 @@ class ChatOverlay(QMainWindow):
             "border: 1px solid rgba(63, 185, 80, 0.4); border-radius: 4px; "
             "padding: 1px 5px; font-size: 10px; font-weight: bold;"
         )
+        self.obs_badge.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        self.obs_badge.setMinimumWidth(0)
         bar.addWidget(self.obs_badge)
         bar.addStretch()
 
@@ -609,17 +641,28 @@ class ChatOverlay(QMainWindow):
         self._show_osd(f"🎮 Perfil: {name}")
 
     def _on_chat_event(self, evt: str):
-        if evt in ("mention", "msg"):
-            play_alert_sound(evt)
+        # The console bridge can be spoofed by page scripts, so re-check the
+        # user's sound settings (and throttle) instead of trusting the event.
+        import time
+        if evt == "mention" and not self.cfg.get("sound_on_mention", True):
+            return
+        if evt == "msg" and not self.cfg.get("sound_on_message", False):
+            return
+        now = time.monotonic()
+        if now - getattr(self, "_last_alert_at", 0.0) < 0.4:
+            return
+        self._last_alert_at = now
+        play_alert_sound(evt)
 
     def _register_hotkeys(self):
-        for hk_id in (HOTKEY_LOCK_ID, HOTKEY_HIDE_ID, HOTKEY_INTERACT_ID):
+        for hk_id in (HOTKEY_LOCK_ID, HOTKEY_HIDE_ID, HOTKEY_INTERACT_ID, HOTKEY_SIZE_ID):
             user32.UnregisterHotKey(None, hk_id)
         used = set()
         bindings = [
             (HOTKEY_LOCK_ID, self.cfg.get("hotkey_lock", "F8"), 0x77),
             (HOTKEY_HIDE_ID, self.cfg.get("hotkey_hide", "F9"), 0x78),
             (HOTKEY_INTERACT_ID, self.cfg.get("hotkey_interact", "F10"), 0x79),
+            (HOTKEY_SIZE_ID, self.cfg.get("hotkey_size", "F3"), 0x72),
         ]
         for hk_id, key_name, fallback in bindings:
             vk = HOTKEY_MAP.get(key_name, fallback)
@@ -699,6 +742,9 @@ class ChatOverlay(QMainWindow):
 
     def _on_main_load_finished(self, ok: bool):
         if ok:
+            # The page recovered (possibly after a renderer restart): cancel a
+            # pending retry so a healthy chat is not reloaded needlessly.
+            self._main_retry_timer.stop()
             self._connected = True
             self._main_retry_count = 0
             self._inject_css()
@@ -706,7 +752,7 @@ class ChatOverlay(QMainWindow):
         else:
             self._connected = False
             if hasattr(self, '_stats_label'):
-                self._stats_label.setText("? reconectando chat...")
+                self._stats_label.setText("↻ reconectando chat...")
             self._show_osd("Falha ao carregar chat. Tentando reconectar...")
             self._schedule_main_retry()
         self._update_stats_label()
@@ -715,10 +761,11 @@ class ChatOverlay(QMainWindow):
         if not self.cfg.get("dual_enabled", False):
             return
         if ok:
+            self._dual_retry_timer.stop()
             self._dual_retry_count = 0
             self._inject_css()
         else:
-            self._show_osd("Chat secund?rio falhou. Tentando reconectar...")
+            self._show_osd("Chat secundário falhou. Tentando reconectar...")
             self._schedule_dual_retry()
 
     def _schedule_main_retry(self):
@@ -768,7 +815,7 @@ class ChatOverlay(QMainWindow):
 
     def _on_dual_render_terminated(self, termination_status, exit_code):
         if self.cfg.get("dual_enabled", False):
-            self._show_osd("Chat secund?rio reiniciando (renderer).")
+            self._show_osd("Chat secundário reiniciando (renderer).")
             self._schedule_dual_retry()
 
     def _refresh_stats(self):
@@ -824,11 +871,11 @@ class ChatOverlay(QMainWindow):
         reconnecting = bool(getattr(self, '_main_retry_timer', None) and self._main_retry_timer.isActive())
         if not self._connected:
             if reconnecting:
-                self._stats_label.setText("? reconectando...")
+                self._stats_label.setText("↻ reconectando...")
                 if hasattr(self, '_stats_pulse') and self._stats_pulse.state() != QAbstractAnimation.Running:
                     self._stats_pulse.start()
             else:
-                self._stats_label.setText("? desconectado")
+                self._stats_label.setText("● desconectado")
                 if hasattr(self, '_stats_pulse'):
                     self._stats_pulse.stop()
                     self._stats_effect.setOpacity(1.0)
@@ -844,7 +891,7 @@ class ChatOverlay(QMainWindow):
                 ago = f"{delta}s"
             else:
                 ago = f"{delta // 60}m"
-        self._stats_label.setText(f"? conectado | msgs: {self._msg_count} | ?ltima: {ago}")
+        self._stats_label.setText(f"✓ conectado | msgs: {self._msg_count} | última: {ago}")
 
     def reload_chat(self):
         """Manual reconnect/reload for main (and dual when enabled)."""
@@ -974,6 +1021,7 @@ class ChatOverlay(QMainWindow):
             self._height_handle.raise_()
             self._show_osd("🔓 DESTRAVADO — Arraste ou configure")
         self._inject_css()
+        self._update_compact_mode()
 
     def toggle_interactive(self):
         """Temporarily allow clicking/typing in chat without showing window borders."""
@@ -1028,8 +1076,8 @@ class ChatOverlay(QMainWindow):
         """Bring the existing overlay into view if launched a second time."""
         self.hidden_by_user = False
         self.show()
-        if self.locked:
-            self.toggle_lock()
+        # Visibility and lock state are independent: a second launch must not
+        # silently unlock an overlay the user deliberately locked.
         bring_to_front(int(self.winId()))
         self.raise_()
         self.activateWindow()
@@ -1057,7 +1105,7 @@ class ChatOverlay(QMainWindow):
     def open_login(self):
         """Open Edge WebView2 login window and import session cookies into QtWebEngine."""
         if getattr(self, "_login_running", False):
-            self._show_osd("Login j? est? em andamento...")
+            self._show_osd("Login já está em andamento...")
             return
         plat = self.cfg.get("platform", "Twitch")
         login_urls = {
@@ -1094,21 +1142,48 @@ class ChatOverlay(QMainWindow):
         try:
             with open(cookie_file, "r", encoding="utf-8") as f:
                 cookies = json.load(f)
+            if not isinstance(cookies, list):
+                raise ValueError("Lista de cookies inválida.")
             store = self.profile.cookieStore()
-            expiry = QDateTime.currentDateTimeUtc().addDays(30)
+            fallback_expiry = QDateTime.currentDateTimeUtc().addDays(30)
+            imported = 0
             for item in cookies:
+                # A partially written cookie file used to raise KeyError and
+                # abort mid-import, leaving only some cookies installed.
+                if not isinstance(item, dict):
+                    continue
+                name = item.get("name")
+                value = item.get("value")
+                if not isinstance(name, str) or not isinstance(value, str) or not name:
+                    continue
                 qc = QNetworkCookie(
-                    QByteArray(item["name"].encode("utf-8")),
-                    QByteArray(item["value"].encode("utf-8")),
+                    QByteArray(name.encode("utf-8")),
+                    QByteArray(value.encode("utf-8")),
                 )
                 domain = item.get("domain") or ".twitch.tv"
+                if not isinstance(domain, str) or not domain:
+                    domain = ".twitch.tv"
+                path = item.get("path")
                 qc.setDomain(domain)
-                qc.setPath(item.get("path") or "/")
+                qc.setPath(path if isinstance(path, str) and path else "/")
                 qc.setSecure(bool(item.get("secure")))
                 qc.setHttpOnly(bool(item.get("httponly")))
-                qc.setExpirationDate(expiry)
+                # Honour the real expiry: expires<=0 means a session cookie.
+                expires = item.get("expires")
+                if expires is None:
+                    qc.setExpirationDate(fallback_expiry)
+                else:
+                    try:
+                        exp = float(expires)
+                    except (TypeError, ValueError, OverflowError):
+                        exp = 0.0
+                    if exp > 0:
+                        qc.setExpirationDate(QDateTime.fromSecsSinceEpoch(int(exp), Qt.UTC))
                 origin = QUrl(f"https://{domain.lstrip('.')}/")
                 store.setCookie(qc, origin)
+                imported += 1
+            if not imported:
+                raise ValueError("Nenhum cookie válido encontrado.")
 
             def _reload_after_login():
                 try:
@@ -1123,7 +1198,7 @@ class ChatOverlay(QMainWindow):
 
             QTimer.singleShot(400, _reload_after_login)
             self._show_osd("Conta conectada. Recarregando chat...")
-        except (OSError, json.JSONDecodeError):
+        except (OSError, json.JSONDecodeError, ValueError, TypeError):
             self._show_osd("Falha ao importar login.")
         finally:
             try:
@@ -1162,8 +1237,46 @@ class ChatOverlay(QMainWindow):
         self.cfg["height"] = geo.height()
         save_config(self.cfg)
 
+    def _update_compact_mode(self, width=None, height=None):
+        """Hide chrome on small windows so the saved pixels become chat space."""
+        if not hasattr(self, "top_bar"):
+            return
+        # Locked and interactive modes manage bar visibility themselves.
+        if self.locked or self.interactive:
+            return
+        geo = self.geometry()
+        width = geo.width() if width is None else width
+        height = geo.height() if height is None else height
+        compact = width < 200 or height < 160
+        self._compact_mode = compact
+        self.top_bar.setVisible(not compact)
+        self._stats_label.setVisible(not compact)
+        self.bottom_bar.setFixedHeight(14 if compact else 20)
+        self._width_right_handle.setVisible(True)
+        self._height_handle.setVisible(True)
+        self._width_right_handle.raise_()
+        self._height_handle.raise_()
+
+    def _cycle_size(self):
+        """F3: cycle Mini -> Compacto -> Normal."""
+        self._size_preset_index = (self._size_preset_index + 1) % len(SIZE_PRESETS)
+        name, width, height = SIZE_PRESETS[self._size_preset_index]
+        # First hide the chrome to avoid layout minimum constraints from
+        # the top bar (which can force the window to stay >= ~200 px wide).
+        compact = width < 200 or height < 160
+        self._compact_mode = compact
+        self.top_bar.setVisible(not compact)
+        self._stats_label.setVisible(not compact)
+        self.bottom_bar.setFixedHeight(14 if compact else 20)
+        # Now resize - use resize() rather than setGeometry() to avoid
+        # layout recalculations that can clamp to minimum size hints.
+        self.resize(width, height)
+        self._save_geometry()
+        self._show_osd(f"📐 {name}: {width}×{height}")
+
     def resizeEvent(self, event):
         super().resizeEvent(event)
+        self._update_compact_mode()
         # Layout handles positioning automatically via QHBoxLayout with stretches
         # Just ensure they stay on top
         if hasattr(self, '_width_right_handle') and self._width_right_handle:
@@ -1215,8 +1328,7 @@ class ChatOverlay(QMainWindow):
                 if self._resize_start_pos is not None:
                     dx = pos.x() - self._resize_start_pos.x()
                     geo = self._resize_start_geo
-                    min_w = 200
-                    new_w = max(min_w, geo.width() + dx)
+                    new_w = max(MIN_OVERLAY_WIDTH, geo.width() + dx)
                     self.setGeometry(geo.x(), geo.y(), new_w, geo.height())
                 event.accept()
                 return True
@@ -1226,9 +1338,8 @@ class ChatOverlay(QMainWindow):
                 if self._resize_start_pos is not None:
                     dy = pos.y() - self._resize_start_pos.y()
                     geo = self._resize_start_geo
-                    min_h = 100
                     new_h = geo.height() + dy
-                    if new_h >= min_h:
+                    if new_h >= MIN_OVERLAY_HEIGHT:
                         self.setGeometry(geo.x(), geo.y(), geo.width(), new_h)
                 event.accept()
                 return True
@@ -1280,11 +1391,19 @@ class ChatOverlay(QMainWindow):
         self._upd_worker.moveToThread(self._upd_thread)
         self._upd_thread.started.connect(self._upd_worker.run)
         self._upd_worker.done.connect(self._on_auto_update_result)
-        self._upd_worker.error.connect(self._upd_thread.quit)
+        self._upd_worker.error.connect(self._on_auto_update_error)
         self._upd_worker.done.connect(self._upd_thread.quit)
         self._upd_thread.finished.connect(self._upd_worker.deleteLater)
         self._upd_thread.finished.connect(self._upd_thread.deleteLater)
         self._upd_thread.start()
+
+    def _on_auto_update_error(self, message):
+        # A silent failure made "no update" indistinguishable from an
+        # unreachable GitHub / bad release assets.
+        self._upd_thread.quit()
+        print(f"[auto-update] falha: {message}", file=sys.stderr)
+        if self.cfg.get("show_osd", True):
+            self._show_osd("Falha ao verificar atualizações.")
 
     def _on_auto_update_result(self, rel):
         try:
@@ -1307,7 +1426,7 @@ class ChatOverlay(QMainWindow):
 
     def close_app(self):
         self._save_geometry()
-        for hk_id in (HOTKEY_LOCK_ID, HOTKEY_HIDE_ID, HOTKEY_INTERACT_ID):
+        for hk_id in (HOTKEY_LOCK_ID, HOTKEY_HIDE_ID, HOTKEY_INTERACT_ID, HOTKEY_SIZE_ID):
             user32.UnregisterHotKey(None, hk_id)
         self.web.setPage(None)
         self.web_page.deleteLater()
@@ -1337,7 +1456,21 @@ def main():
 
     QLocalServer.removeServer(INSTANCE_SERVER_NAME)
     server = QLocalServer()
-    server.listen(INSTANCE_SERVER_NAME)
+    if not server.listen(INSTANCE_SERVER_NAME):
+        # Another process may have won the race after our probe. Do not start
+        # a competing second instance in that case.
+        race_probe = QLocalSocket()
+        race_probe.connectToServer(INSTANCE_SERVER_NAME)
+        if race_probe.waitForConnected(250):
+            race_probe.write(b"SHOW")
+            race_probe.waitForBytesWritten(250)
+            race_probe.disconnectFromServer()
+            sys.exit(0)
+        print(
+            f"Não foi possível iniciar o servidor de instância única: {server.errorString()}",
+            file=sys.stderr,
+        )
+        sys.exit(1)
 
     overlay = ChatOverlay()
     overlay.show()
@@ -1354,6 +1487,7 @@ def main():
         overlay.toggle_lock,
         overlay.toggle_visibility,
         overlay.toggle_interactive,
+        overlay._cycle_size,
     )
     app.installNativeEventFilter(hotkey_filter)
 

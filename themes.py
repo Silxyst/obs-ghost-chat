@@ -1,8 +1,53 @@
 """Built-in visual themes, custom color/border/spacing CSS, mention highlight, and auto-fade."""
 
 import json
+import math
+import re
 
 from overlay_core import DEFAULT_CONFIG
+
+_HEX_COLOR_RE = re.compile(r"#[0-9a-fA-F]{3}(?:[0-9a-fA-F]{3})?")
+
+
+def safe_hex(value, default: str = "#0c0e12") -> str:
+    """Return a valid #RGB/#RRGGBB string, or the fallback for bad input."""
+    if isinstance(value, str):
+        candidate = value.strip()
+        if _HEX_COLOR_RE.fullmatch(candidate):
+            return candidate
+    return default
+
+
+def safe_float(value, default: float) -> float:
+    """Coerce a config value to a finite float without ever raising."""
+    try:
+        result = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return float(default)
+    return result if math.isfinite(result) else float(default)
+
+
+def safe_int(value, default: int) -> int:
+    """Coerce a config value to an int without ever raising."""
+    try:
+        return int(safe_float(value, default))
+    except (TypeError, ValueError, OverflowError):
+        return int(default)
+
+
+def safe_font_weight(value, default: str = "500") -> str:
+    """Keep font-weight a plain CSS numeric weight (100-900)."""
+    weight = safe_int(value, int(default) if str(default).isdigit() else 500)
+    return str(max(100, min(900, weight // 100 * 100)))
+
+
+def safe_font_family(value, default: str) -> str:
+    """Strip CSS delimiters from a font-family value never to break the <style>."""
+    if not isinstance(value, str):
+        return default
+    cleaned = re.sub(r"[{}<>;]", "", value).replace("\n", " ").strip()
+    return cleaned or default
+
 
 THEMES = {
     "Ghost Glass": {
@@ -409,8 +454,9 @@ THEMES = {
 }
 
 
-def _hex_to_rgba(hex_color: str, alpha_pct: int) -> str:
-    h = (hex_color or "#0c0e12").strip().lstrip("#")
+def _hex_to_rgba(hex_color, alpha_pct) -> str:
+    # str() + safe_int keep malformed config values from crashing CSS generation.
+    h = str(hex_color or "#0c0e12").strip().lstrip("#")
     if len(h) == 3:
         h = "".join(c * 2 for c in h)
     try:
@@ -419,7 +465,7 @@ def _hex_to_rgba(hex_color: str, alpha_pct: int) -> str:
         b = int(h[4:6], 16)
     except (ValueError, IndexError):
         r, g, b = 12, 14, 18
-    a = max(0, min(100, int(alpha_pct))) / 100.0
+    a = max(0, min(100, safe_int(alpha_pct, 0))) / 100.0
     if a <= 0.0:
         return "transparent"
     return f"rgba({r}, {g}, {b}, {a:.2f})"
@@ -430,31 +476,35 @@ def build_injected_css(cfg: dict, interactive: bool = False) -> str:
     theme_name = cfg.get("theme", "Ghost Glass")
     theme = THEMES.get(theme_name, THEMES["Ghost Glass"])
 
-    # Core theme values (with config overrides)
-    bg_alpha = int(cfg.get("bg_alpha", theme["bg_alpha"]))
-    bg_css = _hex_to_rgba(cfg.get("bg_color", theme["bg_color"]), bg_alpha)
+    # Core theme values (with config overrides). Config is untrusted JSON, so
+    # every value is coerced before it reaches generated CSS/JS.
+    bg_alpha = safe_int(cfg.get("bg_alpha", theme["bg_alpha"]), theme["bg_alpha"])
+    bg_css = _hex_to_rgba(safe_hex(cfg.get("bg_color", theme["bg_color"]), theme["bg_color"]), bg_alpha)
 
-    b_width = max(0, min(6, int(cfg.get("border_width", theme["border_width"]))))
-    b_alpha = int(cfg.get("border_alpha", theme["border_alpha"]))
-    b_color = _hex_to_rgba(cfg.get("border_color", theme["border_color"]), b_alpha)
+    b_width = max(0, min(6, safe_int(cfg.get("border_width", theme["border_width"]), theme["border_width"])))
+    b_alpha = safe_int(cfg.get("border_alpha", theme["border_alpha"]), theme["border_alpha"])
+    b_color = _hex_to_rgba(safe_hex(cfg.get("border_color", theme["border_color"]), theme["border_color"]), b_alpha)
     border_css = f"{b_width}px solid {b_color}" if (b_width > 0 and b_alpha > 0) else "none"
 
-    radius_px = max(0, min(32, int(cfg.get("border_radius", theme["border_radius"]))))
-    spacing_px = max(0, min(16, int(cfg.get("line_spacing", theme["line_spacing"]))))
-    font_weight = cfg.get("font_weight", theme["font_weight"])
-    font_family = cfg.get("font_family", theme.get("font_family", "'IBM Plex Sans', 'Inter', system-ui, sans-serif"))
-    msg_padding = int(cfg.get("msg_padding", theme.get("msg_padding", 6)))
-    author_weight = cfg.get("author_weight", theme.get("author_weight", "600"))
-    timestamp_opacity = float(cfg.get("timestamp_opacity", theme.get("timestamp_opacity", 0.6)))
-    text_color = cfg.get("text_color", theme.get("text_color", "#e6edf3"))
-    author_color = cfg.get("author_color", theme.get("author_color", "#58a6ff"))
+    radius_px = max(0, min(32, safe_int(cfg.get("border_radius", theme["border_radius"]), theme["border_radius"])))
+    spacing_px = max(0, min(16, safe_int(cfg.get("line_spacing", theme["line_spacing"]), theme["line_spacing"])))
+    font_weight = safe_font_weight(cfg.get("font_weight", theme["font_weight"]), theme["font_weight"])
+    font_family = safe_font_family(
+        cfg.get("font_family", theme.get("font_family", "'IBM Plex Sans', 'Inter', system-ui, sans-serif")),
+        "'IBM Plex Sans', 'Inter', system-ui, sans-serif",
+    )
+    msg_padding = safe_int(cfg.get("msg_padding", theme.get("msg_padding", 6)), 6)
+    author_weight = safe_font_weight(cfg.get("author_weight", theme.get("author_weight", "600")), "600")
+    timestamp_opacity = max(0.0, min(1.0, safe_float(cfg.get("timestamp_opacity", theme.get("timestamp_opacity", 0.6)), 0.6)))
+    text_color = safe_hex(cfg.get("text_color", theme.get("text_color", "#e6edf3")), "#e6edf3")
+    author_color = safe_hex(cfg.get("author_color", theme.get("author_color", "#58a6ff")), "#58a6ff")
     
     # scanlines and glow: use theme default unless explicitly overridden in config
     # If key not in config, user didn't explicitly set it - use theme default
     scanlines = cfg.get("scanlines", theme.get("scanlines", False))
     glow = cfg.get("glow", theme.get("glow", False))
 
-    mention_hex = cfg.get("mention_color", "#f59e0b")
+    mention_hex = safe_hex(cfg.get("mention_color", "#f59e0b"), "#f59e0b")
     mention_bg = _hex_to_rgba(mention_hex, 20)
 
     hide_chrome = cfg.get("hide_chrome", True) and not interactive
@@ -464,14 +514,14 @@ def build_injected_css(cfg: dict, interactive: bool = False) -> str:
     hide_commands = cfg.get("hide_commands", False)
     hide_twitch_rewards = cfg.get("hide_twitch_rewards", False)
     ignored_raw = cfg.get("ignored_users", "")
-    ignored_list = [u.strip().lower() for u in ignored_raw.split(",") if u.strip()]
+    ignored_list = [u.strip().lower() for u in str(ignored_raw).split(",") if u.strip()]
     text_shadow = cfg.get("text_shadow", True)
     highlight_mentions = cfg.get("highlight_mentions", True)
     sound_mention = cfg.get("sound_on_mention", True)
     sound_msg = cfg.get("sound_on_message", False)
     auto_fade = cfg.get("auto_fade", False) and not interactive
-    fade_ms = max(5, int(cfg.get("fade_seconds", 25))) * 1000
-    channel = (cfg.get("channel") or "").strip().lstrip("@").lower()
+    fade_ms = max(5, safe_int(cfg.get("fade_seconds", 25), 25)) * 1000
+    channel = str(cfg.get("channel") or "").strip().lstrip("@").lower()
 
     chrome_rules = ""
     if hide_chrome:
