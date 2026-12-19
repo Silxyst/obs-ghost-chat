@@ -75,7 +75,7 @@ As ilustrações deste README usam SVG vetorial. Algumas incluem animações lev
 | ⏳ **Auto-Fade** | Esmaece mensagens antigas automaticamente |
 | 🎮 **Perfis por jogo** | Salva e alterna configurações pelo menu da bandeja do sistema |
 | 🔄 **Reconexão automática** | Tenta reconectar o chat com backoff, trata queda do WebEngine e mantém o CSS ativo |
-| ⬆️ **Atualização automática** | Verifica novas versões no GitHub, mostra novidades e instala com 1 clique (com verificação SHA256) |
+| ⬆️ **Atualização manual** | Baixe a versão mais recente em [GitHub Releases](https://github.com/Silxyst/obs-ghost-chat/releases) (sistema automático desativado em v1.3.9) |
 | ✨ **Animações sutis** | Fade suave nos avisos e pulso discreto no status durante reconexão |
 | ⚡ **Ajustes de recursos** | Opção para reduzir o uso de GPU e limite de mensagens no DOM |
 | ⌨️ **Atalhos globais** | Bloquear, ocultar e ativar o modo interativo |
@@ -186,6 +186,17 @@ Ou, no Windows, execute:
 ```bat
 start_overlay.bat
 ```
+
+### ⚠️ Sobre Atualização
+
+O sistema de atualização automática foi **desativado em v1.3.9** devido a problemas de compatibilidade. Para atualizar o OBS Ghost Chat:
+
+1. **Feche** o OBS Ghost Chat
+2. **Baixe** o `OBSGhostChat.exe` mais recente em [GitHub Releases](https://github.com/Silxyst/obs-ghost-chat/releases)
+3. **Substitua** o arquivo existente pela nova versão
+4. **Reabra** o aplicativo
+
+Para mais detalhes ou se quiser ajudar a reparar o sistema de update, veja `UPDATE_FIX_GUIDE.md`.
 
 ## 🕹️ Primeiros passos
 
