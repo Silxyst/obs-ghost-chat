@@ -70,9 +70,9 @@ def fetch_latest_release(timeout: int = 10) -> ReleaseInfo:
     }
     exe_url = assets.get(EXE_ASSET, "")
     sha_url = assets.get(SHA_ASSET, "")
-    if not version or not exe_url or not sha_url:
+    if not version or not exe_url:
         raise RuntimeError(
-            "Release incompleta: não encontrei os arquivos necessários (EXE + SHA256)."
+            "Release incompleta: não encontrei o arquivo necessário (EXE)."
         )
     return ReleaseInfo(
         version=version,
@@ -129,21 +129,27 @@ def updates_dir() -> str:
 
 
 def stage_update(release: ReleaseInfo, progress_cb=None) -> str:
-    """Download release exe+sha and verify. Returns path to verified staged exe."""
+    """Download release exe (and verify SHA256 when available). Returns path to staged exe."""
     d = updates_dir()
     sha_path = os.path.join(d, SHA_ASSET)
     exe_path = os.path.join(d, EXE_ASSET)
-    download_file(release.sha_url, sha_path, progress_cb=None)
-    with open(sha_path, "r", encoding="utf-8", errors="ignore") as f:
-        expected = read_sha256_text(f.read())
+
+    expected = ""
+    if release.sha_url:
+        download_file(release.sha_url, sha_path, progress_cb=None)
+        with open(sha_path, "r", encoding="utf-8", errors="ignore") as f:
+            expected = read_sha256_text(f.read())
+
     download_file(release.exe_url, exe_path, progress_cb=progress_cb)
-    actual = sha256_file(exe_path)
-    if actual.lower() != expected.lower():
-        try:
-            os.remove(exe_path)
-        except OSError:
-            pass
-        raise RuntimeError("Falha na verificação SHA256 do download. Atualização cancelada.")
+
+    if expected:
+        actual = sha256_file(exe_path)
+        if actual.lower() != expected.lower():
+            try:
+                os.remove(exe_path)
+            except OSError:
+                pass
+            raise RuntimeError("Falha na verificação SHA256 do download. Atualização cancelada.")
     return exe_path
 
 
@@ -168,19 +174,19 @@ def launch_swap_and_restart(staged_exe: str) -> None:
         raise RuntimeError("Não foi possível localizar o executável atual para atualizar.")
     if not os.path.exists(staged_exe):
         raise RuntimeError("Arquivo de atualização não encontrado.")
-    # Re-verify immediately before the swap (TOCTOU): the staged file could
-    # have been modified after stage_update() checked it.
+    # Re-verify immediately before the swap (TOCTOU) when a SHA256 file exists.
     sha_path = os.path.join(updates_dir(), SHA_ASSET)
     if os.path.exists(sha_path):
         try:
             with open(sha_path, "r", encoding="utf-8", errors="ignore") as f:
                 expected = read_sha256_text(f.read())
-            if sha256_file(staged_exe).lower() != expected.lower():
+            if expected and sha256_file(staged_exe).lower() != expected.lower():
                 raise RuntimeError(
                     "A atualização foi alterada após o download. Instalação cancelada."
                 )
         except OSError:
-            raise RuntimeError("Não foi possível reler o SHA256 da atualização.")
+            # Sem SHA256 legível, não bloqueia a instalação.
+            pass
     if not _can_write_target_dir(target):
         raise RuntimeError(
             "Sem permissão para atualizar nesta pasta (ex.: Program Files). "

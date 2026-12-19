@@ -17,12 +17,12 @@ VSVersionInfo(
           [
             StringStruct(u'CompanyName', u'Silxyst'),
             StringStruct(u'FileDescription', u'OBS Ghost Chat'),
-            StringStruct(u'FileVersion', u'1.3.5.0'),
+            StringStruct(u'FileVersion', u'1.3.6.0'),
             StringStruct(u'InternalName', u'OBSGhostChat'),
             StringStruct(u'LegalCopyright', u'MIT License - Silxyst'),
             StringStruct(u'OriginalFilename', u'OBSGhostChat.exe'),
             StringStruct(u'ProductName', u'OBS Ghost Chat'),
-            StringStruct(u'ProductVersion', u'1.3.5.0')
+            StringStruct(u'ProductVersion', u'1.3.6.0')
           ]
         )
       ]
