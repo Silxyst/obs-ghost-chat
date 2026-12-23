@@ -774,17 +774,13 @@ def build_injected_css(cfg: dict, interactive: bool = False) -> str:
             position: fixed !important;
             inset: 0 !important;
             pointer-events: none !important;
-            z-index: 0 !important;
+            z-index: -1 !important;
             border-radius: {radius_px}px !important;
             background-image: url("{wp_uri}") !important;
             background-size: {wp_size} !important;
             background-position: center center !important;
             background-repeat: {wp_repeat} !important;
             opacity: {wp_alpha:.2f} !important;
-        }}
-        #root, .stream-chat, yt-live-chat-renderer {{
-            position: relative !important;
-            z-index: 1 !important;
         }}
         """
 
@@ -990,6 +986,9 @@ def build_injected_css(cfg: dict, interactive: bool = False) -> str:
                 const isNew = !el.dataset.obsGhostTs;
                 if (isNew) {{
                     el.dataset.obsGhostTs = String(now);
+                    if (readyForSound) {{
+                        el.classList.add('obs-ghost-anim-in');
+                    }}
                 }}
 
                 // Bot & !command filter
@@ -1056,15 +1055,22 @@ def build_injected_css(cfg: dict, interactive: bool = False) -> str:
                 wp.remove();
             }}
             const fxHtml = cfg ? cfg.FX_HTML : FX_HTML;
+            const wantFx = Boolean(
+                fxHtml && fxHtml.length > 0
+                || (cfg && cfg.CSS && cfg.CSS.includes('#obs-ghost-theme-fx'))
+            );
             let fx = document.getElementById('obs-ghost-theme-fx');
-            if (fxHtml !== undefined && (fxHtml.length > 0 || (cfg && cfg.CSS && cfg.CSS.includes('#obs-ghost-theme-fx')))) {{
+            if (wantFx) {{
                 if (!fx) {{
                     fx = document.createElement('div');
                     fx.id = 'obs-ghost-theme-fx';
                     body.appendChild(fx);
                 }}
-                if (fx.innerHTML !== fxHtml) {{
-                    fx.innerHTML = fxHtml;
+                // Compare against raw data attribute (NEVER fx.innerHTML, which
+                // Chromium normalizes for SVG and would cause an infinite loop!).
+                if (fx.dataset.obsGhostFxKey !== fxHtml) {{
+                    fx.dataset.obsGhostFxKey = fxHtml || '';
+                    fx.innerHTML = fxHtml || '';
                 }}
             }} else if (fx) {{
                 fx.remove();
@@ -1081,13 +1087,23 @@ def build_injected_css(cfg: dict, interactive: bool = False) -> str:
 
         if (!window.__obsGhostObserver) {{
             const observer = new MutationObserver((mutations) => {{
-                ensureStyle();
-                ensureThemeLayers();
-                hideRewards();
+                let hasExternal = false;
                 for (const m of mutations) {{
-                    for (const node of m.addedNodes) {{
-                        if (node.nodeType === 1) processMessages(node);
+                    const t = m.target;
+                    if (t && (t.id === 'obs-ghost-theme-fx' || t.id === 'obs-ghost-wallpaper' || t.id === 'obs-ghost-chat-css')) {{
+                        continue;
                     }}
+                    for (const node of m.addedNodes) {{
+                        if (node.nodeType === 1 && node.id !== 'obs-ghost-theme-fx' && node.id !== 'obs-ghost-wallpaper' && node.id !== 'obs-ghost-chat-css') {{
+                            hasExternal = true;
+                            processMessages(node);
+                        }}
+                    }}
+                }}
+                if (hasExternal) {{
+                    ensureStyle();
+                    ensureThemeLayers();
+                    hideRewards();
                 }}
             }});
             observer.observe(document.documentElement, {{

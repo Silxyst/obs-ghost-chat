@@ -2,10 +2,10 @@
 
 import json
 
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QColor, QGuiApplication
+from PySide6.QtCore import Qt, QRectF
+from PySide6.QtGui import QColor, QGuiApplication, QPainter, QPen
 from PySide6.QtWidgets import (
-    QCheckBox,
+    QCheckBox as _QtCheckBox,
     QColorDialog,
     QComboBox,
     QDialog,
@@ -32,6 +32,45 @@ from PySide6.QtWidgets import (
 
 from overlay_core import APP_VERSION, DEFAULT_CONFIG, HOTKEY_MAP, detect_obs_twitch_channel, enable_dark_title_bar
 from themes import THEMES, safe_float, safe_hex, safe_int
+
+
+class ToggleSwitch(_QtCheckBox):
+    """Crisp vector-drawn pill toggle switch with sliding white knob."""
+
+    def __init__(self, text: str = "", parent=None):
+        super().__init__(text, parent)
+        self.setCursor(Qt.PointingHandCursor)
+
+    def paintEvent(self, event):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+
+        w, h = 36, 20
+        y = (self.height() - h) // 2
+        track_rect = QRectF(0, y, w, h)
+
+        if self.isChecked():
+            p.setBrush(QColor("#2563eb"))
+            p.setPen(QPen(QColor("#60a5fa"), 1))
+        else:
+            p.setBrush(QColor("#232a3b"))
+            p.setPen(QPen(QColor("#364159"), 1))
+        p.drawRoundedRect(track_rect, h / 2, h / 2)
+
+        knob_d = 14
+        knob_x = (w - knob_d - 3) if self.isChecked() else 3
+        knob_y = y + (h - knob_d) / 2
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor("#ffffff"))
+        p.drawEllipse(QRectF(knob_x, knob_y, knob_d, knob_d))
+
+        p.setPen(QColor("#dbe3ee"))
+        text_rect = QRectF(w + 10, 0, self.width() - w - 10, self.height())
+        p.drawText(text_rect, Qt.AlignVCenter | Qt.AlignLeft, self.text())
+        p.end()
+
+
+QCheckBox = ToggleSwitch
 
 
 class ColorButton(QPushButton):

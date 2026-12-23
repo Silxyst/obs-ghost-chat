@@ -97,7 +97,7 @@ def get_builtin_wallpaper_uri(theme_name: str) -> tuple[str, str]:
 
 
 def get_message_animation_css(mode: str) -> str:
-    """Return modern message entrance keyframes & rule for all themes."""
+    """Return modern message entrance keyframes & rule for newly arrived messages."""
     mode = (mode or "slide").lower()
     if mode == "none":
         return ""
@@ -108,7 +108,7 @@ def get_message_animation_css(mode: str) -> str:
             70% { opacity: 1; transform: scale(1.015) translateY(-1px); }
             100% { opacity: 1; transform: scale(1) translateY(0); }
         }
-        .chat-line__message, yt-live-chat-text-message-renderer {
+        .obs-ghost-anim-in {
             animation: obsGhostMsgIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) both !important;
         }
         """
@@ -118,17 +118,16 @@ def get_message_animation_css(mode: str) -> str:
             0% { opacity: 0; }
             100% { opacity: 1; }
         }
-        .chat-line__message, yt-live-chat-text-message-renderer {
+        .obs-ghost-anim-in {
             animation: obsGhostMsgIn 0.32s ease-out both !important;
         }
         """
-    # Default: smooth slide-in
     return """
     @keyframes obsGhostMsgIn {
         0% { opacity: 0; transform: translateX(-10px) translateY(4px); }
         100% { opacity: 1; transform: translateX(0) translateY(0); }
     }
-    .chat-line__message, yt-live-chat-text-message-renderer {
+    .obs-ghost-anim-in {
         animation: obsGhostMsgIn 0.26s cubic-bezier(0.22, 1, 0.36, 1) both !important;
     }
     """
