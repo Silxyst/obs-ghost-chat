@@ -11,21 +11,26 @@ from PySide6.QtWidgets import (
     QDialog,
     QFileDialog,
     QFormLayout,
+    QFrame,
     QGroupBox,
     QHBoxLayout,
     QInputDialog,
     QLabel,
     QLineEdit,
+    QListWidget,
+    QListWidgetItem,
     QMessageBox,
     QPushButton,
+    QScrollArea,
     QSlider,
     QSpinBox,
+    QStackedWidget,
     QTabWidget,
     QVBoxLayout,
     QWidget,
 )
 
-from overlay_core import APP_VERSION, DEFAULT_CONFIG, HOTKEY_MAP, detect_obs_twitch_channel
+from overlay_core import APP_VERSION, DEFAULT_CONFIG, HOTKEY_MAP, detect_obs_twitch_channel, enable_dark_title_bar
 from themes import THEMES, safe_float, safe_hex, safe_int
 
 
@@ -71,8 +76,10 @@ class SettingsDialog(QDialog):
 
     def __init__(self, parent, cfg: dict, preview_callback=None, login_callback=None, update_callback=None):
         super().__init__(parent)
-        self.setWindowTitle("OBS Ghost Chat — Personalização e Configurações")
-        self.setMinimumWidth(540)
+        self.setWindowTitle(f"OBS Ghost Chat v{APP_VERSION} — Configurações")
+        self.setMinimumSize(780, 560)
+        self.resize(840, 620)
+        enable_dark_title_bar(int(self.winId()))
         self.original_cfg = dict(cfg)
         self.cfg = dict(cfg)
         self.preview_callback = preview_callback
@@ -82,90 +89,309 @@ class SettingsDialog(QDialog):
 
         self.setStyleSheet("""
             QDialog {
-                background: #0f1117;
+                background: #0b0d13;
                 color: #e6edf3;
-                font-family: 'Segoe UI', sans-serif;
+                font-family: 'Segoe UI', 'Inter', sans-serif;
+                font-size: 12.5px;
+            }
+            QFrame#sidebar {
+                background: #0f121b;
+                border-right: 1px solid #1e2433;
+            }
+            QLabel#brandTitle {
+                color: #f8fafc;
+                font-size: 15px;
+                font-weight: 800;
+                letter-spacing: 0.3px;
+            }
+            QLabel#brandVer {
+                color: #60a5fa;
+                background: rgba(59, 130, 246, 0.14);
+                border: 1px solid rgba(59, 130, 246, 0.32);
+                border-radius: 9px;
+                padding: 2px 8px;
+                font-size: 10px;
+                font-weight: 700;
+            }
+            QLabel#pageTitle {
+                color: #f8fafc;
+                font-size: 17px;
+                font-weight: 700;
+            }
+            QLabel#pageSub {
+                color: #8b949e;
                 font-size: 12px;
             }
-            QTabWidget::pane {
-                border: 1px solid #262b36;
-                border-radius: 6px;
-                background: #151821;
-                padding: 8px;
+            QListWidget#navList {
+                background: transparent;
+                border: none;
+                outline: none;
+                padding: 4px 10px;
             }
-            QTabBar::tab {
-                background: #151821;
-                color: #8b949e;
-                padding: 8px 14px;
-                border-top-left-radius: 6px;
-                border-top-right-radius: 6px;
-                margin-right: 3px;
+            QListWidget#navList::item {
+                color: #94a3b8;
+                padding: 10px 14px;
+                margin: 3px 0px;
+                border-radius: 8px;
+                font-size: 13px;
                 font-weight: 600;
             }
-            QTabBar::tab:selected {
-                background: #1f6feb;
+            QListWidget#navList::item:hover {
+                background: rgba(255, 255, 255, 0.05);
+                color: #e2e8f0;
+            }
+            QListWidget#navList::item:selected {
+                background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #2563eb, stop:1 #3b82f6);
                 color: #ffffff;
             }
+            QScrollArea {
+                background: transparent;
+                border: none;
+            }
+            QWidget#scrollPage {
+                background: transparent;
+            }
             QGroupBox {
-                border: 1px solid #262b36;
-                border-radius: 6px;
-                margin-top: 10px;
-                padding-top: 12px;
-                font-weight: bold;
-                color: #8b949e;
+                background: #131722;
+                border: 1px solid #1f2636;
+                border-radius: 10px;
+                margin-top: 22px;
+                padding: 14px 14px 12px 14px;
+                font-size: 12px;
+                font-weight: 700;
+                color: #93c5fd;
             }
             QGroupBox::title {
                 subcontrol-origin: margin;
-                left: 10px;
-                padding: 0 5px;
+                subcontrol-position: top left;
+                left: 6px;
+                top: 2px;
+                padding: 0 4px;
             }
             QLineEdit, QComboBox, QSpinBox {
-                background: #0d1117;
-                color: #e6edf3;
-                border: 1px solid #30363d;
-                border-radius: 5px;
-                padding: 5px 8px;
+                background: #0b0e16;
+                color: #f1f5f9;
+                border: 1px solid #262f42;
+                border-radius: 7px;
+                padding: 6px 10px;
+                min-height: 18px;
+            }
+            QLineEdit:hover, QComboBox:hover, QSpinBox:hover {
+                border: 1px solid #3b4761;
             }
             QLineEdit:focus, QComboBox:focus, QSpinBox:focus {
-                border: 1px solid #388bfd;
+                border: 1px solid #3b82f6;
+                background: #0d1220;
+            }
+            QComboBox::drop-down {
+                border: none;
+                width: 24px;
+            }
+            QComboBox QAbstractItemView {
+                background: #131722;
+                color: #e6edf3;
+                border: 1px solid #262f42;
+                selection-background-color: #2563eb;
+                outline: none;
             }
             QPushButton {
-                background: #21262d;
-                color: #e6edf3;
-                border: 1px solid #30363d;
-                border-radius: 5px;
-                padding: 6px 12px;
+                background: #1c2231;
+                color: #e2e8f0;
+                border: 1px solid #2a3347;
+                border-radius: 7px;
+                padding: 7px 14px;
+                font-weight: 600;
             }
             QPushButton:hover {
-                background: #30363d;
+                background: #252d40;
+                border-color: #3b4761;
+            }
+            QPushButton:pressed {
+                background: #171c29;
             }
             QPushButton#primary {
-                background: #1f6feb;
+                background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #2563eb, stop:1 #3b82f6);
+                color: #ffffff;
                 border: none;
-                font-weight: bold;
+                padding: 8px 18px;
+                font-weight: 700;
             }
             QPushButton#primary:hover {
-                background: #388bfd;
+                background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #3b82f6, stop:1 #60a5fa);
+            }
+            QPushButton#ghost {
+                background: transparent;
+                color: #94a3b8;
+                border: 1px solid transparent;
+                padding: 6px 10px;
+            }
+            QPushButton#ghost:hover {
+                background: rgba(255, 255, 255, 0.05);
+                color: #e2e8f0;
             }
             QCheckBox {
-                spacing: 8px;
+                spacing: 10px;
+                color: #dbe3ee;
+                padding: 3px 0px;
+            }
+            QCheckBox::indicator {
+                width: 34px;
+                height: 18px;
+                border-radius: 9px;
+                background: #232a3b;
+                border: 1px solid #323c54;
+            }
+            QCheckBox::indicator:hover {
+                border-color: #4b5a7a;
+            }
+            QCheckBox::indicator:checked {
+                background: #2563eb;
+                border: 1px solid #60a5fa;
+            }
+            QSlider::groove:horizontal {
+                height: 5px;
+                background: #22293a;
+                border-radius: 2px;
+            }
+            QSlider::sub-page:horizontal {
+                background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #2563eb, stop:1 #60a5fa);
+                border-radius: 2px;
+            }
+            QSlider::handle:horizontal {
+                background: #ffffff;
+                border: 2px solid #3b82f6;
+                width: 14px;
+                height: 14px;
+                margin: -5px 0;
+                border-radius: 8px;
+            }
+            QSlider::handle:horizontal:hover {
+                background: #e0f2fe;
+                border-color: #60a5fa;
+            }
+            QScrollBar:vertical {
+                background: transparent;
+                width: 7px;
+                margin: 2px;
+            }
+            QScrollBar::handle:vertical {
+                background: #2a3347;
+                border-radius: 3px;
+                min-height: 28px;
+            }
+            QScrollBar::handle:vertical:hover {
+                background: #3d4a66;
+            }
+            QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
+                height: 0px;
+            }
+            QFrame#footerBar {
+                background: #0f121b;
+                border-top: 1px solid #1e2433;
             }
         """)
 
-        root = QVBoxLayout(self)
-        tabs = QTabWidget()
-        tabs.addTab(self._build_chat_tab(), "Canal")
-        tabs.addTab(self._build_look_tab(), "Aparência e Cores")
-        tabs.addTab(self._build_behavior_tab(), "Chat e Leitura")
-        tabs.addTab(self._build_controls_tab(), "Posição e Sistema")
-        root.addWidget(tabs)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
 
-        btn_row = QHBoxLayout()
+        body = QHBoxLayout()
+        body.setContentsMargins(0, 0, 0, 0)
+        body.setSpacing(0)
+
+        # Left Navigation Sidebar
+        sidebar = QFrame()
+        sidebar.setObjectName("sidebar")
+        sidebar.setFixedWidth(210)
+        sb_lay = QVBoxLayout(sidebar)
+        sb_lay.setContentsMargins(0, 18, 0, 14)
+        sb_lay.setSpacing(10)
+
+        brand_box = QVBoxLayout()
+        brand_box.setContentsMargins(18, 0, 18, 8)
+        brand_box.setSpacing(6)
+        brand_lbl = QLabel("OBS Ghost Chat")
+        brand_lbl.setObjectName("brandTitle")
+        ver_row = QHBoxLayout()
+        ver_pill = QLabel(f"v{APP_VERSION}")
+        ver_pill.setObjectName("brandVer")
+        ver_row.addWidget(ver_pill)
+        ver_row.addStretch()
+        brand_box.addWidget(brand_lbl)
+        brand_box.addLayout(ver_row)
+        sb_lay.addLayout(brand_box)
+
+        self.nav_list = QListWidget()
+        self.nav_list.setObjectName("navList")
+        self.nav_list.setCursor(Qt.PointingHandCursor)
+        nav_pages = [
+            ("📡  Canal & Collab", "Canal & Fontes", "Configure Twitch, YouTube, Kick ou Chat Duplo"),
+            ("🎨  Aparência & Cores", "Aparência & Cores", "Temas, cores, bordas e prévia em tempo real"),
+            ("💬  Chat & Alertas", "Chat & Leitura", "Filtros de bots, comandos, sons e auto-fade"),
+            ("⚙️  Posição & Sistema", "Posição & Sistema", "Atalhos globais, perfis por jogo e atualizações"),
+        ]
+        for label, _, _ in nav_pages:
+            self.nav_list.addItem(QListWidgetItem(label))
+        sb_lay.addWidget(self.nav_list, 1)
+
+        hint_lbl = QLabel("Prévia ao vivo ativa")
+        hint_lbl.setStyleSheet("color: #3fb950; font-size: 11px; font-weight: 600; padding: 0 18px;")
+        sb_lay.addWidget(hint_lbl)
+        body.addWidget(sidebar)
+
+        # Right Stacked Content Area
+        right_wrap = QWidget()
+        right_lay = QVBoxLayout(right_wrap)
+        right_lay.setContentsMargins(22, 18, 22, 12)
+        right_lay.setSpacing(10)
+
+        self.page_title = QLabel(nav_pages[0][1])
+        self.page_title.setObjectName("pageTitle")
+        self.page_sub = QLabel(nav_pages[0][2])
+        self.page_sub.setObjectName("pageSub")
+        right_lay.addWidget(self.page_title)
+        right_lay.addWidget(self.page_sub)
+
+        self.stack = QStackedWidget()
+        for builder in (
+            self._build_chat_tab,
+            self._build_look_tab,
+            self._build_behavior_tab,
+            self._build_controls_tab,
+        ):
+            page = builder()
+            page.setObjectName("scrollPage")
+            scroll = QScrollArea()
+            scroll.setWidgetResizable(True)
+            scroll.setWidget(page)
+            self.stack.addWidget(scroll)
+        right_lay.addWidget(self.stack, 1)
+        body.addWidget(right_wrap, 1)
+        outer.addLayout(body, 1)
+
+        def _on_nav_change(idx: int):
+            if 0 <= idx < len(nav_pages):
+                self.stack.setCurrentIndex(idx)
+                self.page_title.setText(nav_pages[idx][1])
+                self.page_sub.setText(nav_pages[idx][2])
+
+        self.nav_list.currentRowChanged.connect(_on_nav_change)
+        self.nav_list.setCurrentRow(0)
+
+        # Bottom Action Footer
+        footer = QFrame()
+        footer.setObjectName("footerBar")
+        btn_row = QHBoxLayout(footer)
+        btn_row.setContentsMargins(18, 12, 18, 12)
+        btn_row.setSpacing(8)
         btn_reset = QPushButton("Restaurar Padrão")
+        btn_reset.setObjectName("ghost")
         btn_reset.clicked.connect(self._reset_defaults)
         btn_import = QPushButton("Importar")
+        btn_import.setObjectName("ghost")
         btn_import.clicked.connect(self._import_profile)
         btn_export = QPushButton("Exportar")
+        btn_export.setObjectName("ghost")
         btn_export.clicked.connect(self._export_profile)
         btn_row.addWidget(btn_reset)
         btn_row.addWidget(btn_import)
@@ -179,7 +405,7 @@ class SettingsDialog(QDialog):
         btn_save.clicked.connect(self.accept)
         btn_row.addWidget(btn_cancel)
         btn_row.addWidget(btn_save)
-        root.addLayout(btn_row)
+        outer.addWidget(footer)
 
         self.rejected.connect(self._restore_original)
         self._load_into_widgets(self.cfg)

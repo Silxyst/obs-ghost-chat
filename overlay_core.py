@@ -446,6 +446,23 @@ def set_capture_exclusion(hwnd: int, exclude: bool) -> None:
     )
 
 
+def enable_dark_title_bar(hwnd: int) -> None:
+    """Enable native Windows 10/11 dark title bar via DWMWA_USE_IMMERSIVE_DARK_MODE."""
+    try:
+        dwmapi = ctypes.windll.dwmapi
+        val = ctypes.c_int(1)
+        # 20 = Windows 10 2004+ / Windows 11; 19 = older Windows 10 builds
+        for attr in (20, 19):
+            dwmapi.DwmSetWindowAttribute(
+                wintypes.HWND(hwnd),
+                ctypes.c_uint(attr),
+                ctypes.byref(val),
+                ctypes.sizeof(val),
+            )
+    except Exception:
+        pass
+
+
 def bring_to_front(hwnd: int) -> None:
     """Force the overlay window back to the top of the Z-order."""
     HWND_TOPMOST = -1

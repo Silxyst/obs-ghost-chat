@@ -67,6 +67,7 @@ from overlay_core import (
     bring_to_front,
     build_chat_url,
     build_dual_chat_url,
+    enable_dark_title_bar,
     load_config,
     play_alert_sound,
     resource_path,
@@ -179,20 +180,79 @@ class UpdateDialog(QDialog):
         self._worker = None
         self._cancel_event = threading.Event()
         self.setWindowTitle("Atualização — OBS Ghost Chat")
-        self.setMinimumWidth(480)
+        self.setMinimumWidth(500)
+        enable_dark_title_bar(int(self.winId()))
+        self.setStyleSheet("""
+            QDialog {
+                background: #0b0d13;
+                color: #e6edf3;
+                font-family: 'Segoe UI', 'Inter', sans-serif;
+                font-size: 12.5px;
+            }
+            QLabel#updTitle {
+                color: #f8fafc;
+                font-size: 15px;
+                font-weight: 700;
+            }
+            QLabel#updStatus {
+                color: #94a3b8;
+                font-size: 11.5px;
+            }
+            QTextBrowser {
+                background: #131722;
+                color: #dbe3ee;
+                border: 1px solid #1f2636;
+                border-radius: 8px;
+                padding: 8px;
+            }
+            QProgressBar {
+                background: #1a2030;
+                border: none;
+                border-radius: 4px;
+                height: 8px;
+                text-align: center;
+                color: transparent;
+            }
+            QProgressBar::chunk {
+                background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #2563eb, stop:1 #60a5fa);
+                border-radius: 4px;
+            }
+            QPushButton {
+                background: #1c2231;
+                color: #e2e8f0;
+                border: 1px solid #2a3347;
+                border-radius: 7px;
+                padding: 7px 14px;
+                font-weight: 600;
+            }
+            QPushButton:hover { background: #252d40; }
+            QPushButton#primary {
+                background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #2563eb, stop:1 #3b82f6);
+                color: #ffffff;
+                border: none;
+                font-weight: 700;
+            }
+            QPushButton#primary:hover { background: #3b82f6; }
+            QPushButton:disabled { opacity: 0.5; color: #64748b; }
+        """)
         lay = QVBoxLayout(self)
+        lay.setContentsMargins(20, 18, 20, 16)
+        lay.setSpacing(10)
         self.title = QLabel("Verificando atualizações...")
+        self.title.setObjectName("updTitle")
         self.title.setWordWrap(True)
         self.body = QTextBrowser()
-        self.body.setMaximumHeight(170)
+        self.body.setMaximumHeight(180)
         self.body.setOpenExternalLinks(True)
         self.progress = QProgressBar()
         self.progress.setVisible(False)
         self.status = QLabel("")
+        self.status.setObjectName("updStatus")
         self.status.setWordWrap(True)
         btns = QHBoxLayout()
         self.btn_later = QPushButton("Depois")
         self.btn_action = QPushButton("Atualizar e reiniciar")
+        self.btn_action.setObjectName("primary")
         self.btn_action.setEnabled(False)
         self.btn_later.clicked.connect(self.reject)
         self.btn_action.clicked.connect(self._on_action)
@@ -352,28 +412,28 @@ class ChatOverlay(QMainWindow):
 
         # Top control bar (visible when unlocked)
         self.top_bar = QWidget()
-        self.top_bar.setFixedHeight(32)
+        self.top_bar.setFixedHeight(36)
         self.top_bar.setStyleSheet(
-            "background-color: rgba(15, 17, 23, 240); border-top-left-radius: 8px; "
-            "border-top-right-radius: 8px; border-bottom: 1px solid #262b36;"
+            "background-color: rgba(13, 16, 24, 242); border-top-left-radius: 10px; "
+            "border-top-right-radius: 10px; border-bottom: 1px solid rgba(255, 255, 255, 0.08);"
         )
         bar = QHBoxLayout(self.top_bar)
-        bar.setContentsMargins(10, 2, 6, 2)
+        bar.setContentsMargins(12, 4, 8, 4)
         bar.setSpacing(6)
 
         self.title_lbl = QLabel()
-        self.title_lbl.setStyleSheet("color: #e6edf3; font-size: 11px; font-weight: bold;")
+        self.title_lbl.setStyleSheet("color: #f1f5f9; font-size: 11.5px; font-weight: 700;")
         # Without this, the long status text forces a ~776 px minimum on the
         # whole window, defeating compact sizes even when the bar is hidden.
         self.title_lbl.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         self.title_lbl.setMinimumWidth(0)
         bar.addWidget(self.title_lbl)
 
-        self.obs_badge = QLabel("OBS: INVISÍVEL")
+        self.obs_badge = QLabel("● OBS INVISÍVEL")
         self.obs_badge.setStyleSheet(
-            "color: #3fb950; background: rgba(63, 185, 80, 0.15); "
-            "border: 1px solid rgba(63, 185, 80, 0.4); border-radius: 4px; "
-            "padding: 1px 5px; font-size: 10px; font-weight: bold;"
+            "color: #4ade80; background: rgba(34, 197, 94, 0.14); "
+            "border: 1px solid rgba(74, 222, 128, 0.32); border-radius: 9px; "
+            "padding: 2px 7px; font-size: 9.5px; font-weight: 700;"
         )
         self.obs_badge.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         self.obs_badge.setMinimumWidth(0)
@@ -382,29 +442,29 @@ class ChatOverlay(QMainWindow):
 
         self.btn_reload = QPushButton()
         self.btn_reload.setToolTip("Recarregar Chat")
-        self.btn_reload.setFixedSize(26, 22)
+        self.btn_reload.setFixedSize(26, 24)
         self.btn_reload.setIcon(self._make_reload_icon())
         self.btn_reload.setStyleSheet(
-            "QPushButton { background: #333; color: #ccc; border: none; border-radius: 4px; padding: 0px; }"
-            "QPushButton:hover { background: #555; color: #fff; }"
+            "QPushButton { background: rgba(255,255,255,0.06); color: #cbd5e1; border: 1px solid rgba(255,255,255,0.08); border-radius: 7px; padding: 0px; }"
+            "QPushButton:hover { background: rgba(255,255,255,0.13); color: #ffffff; }"
         )
         self.btn_reload.clicked.connect(self.reload_chat)
         bar.addWidget(self.btn_reload)
 
         self.btn_cfg = QPushButton("Config")
-        self.btn_cfg.setFixedSize(54, 22)
+        self.btn_cfg.setFixedSize(58, 24)
         self.btn_cfg.setStyleSheet(
-            "QPushButton { background: #21262d; color: #e6edf3; border: 1px solid #30363d; border-radius: 4px; font-size: 11px; }"
-            "QPushButton:hover { background: #30363d; }"
+            "QPushButton { background: rgba(255,255,255,0.07); color: #e2e8f0; border: 1px solid rgba(255,255,255,0.10); border-radius: 7px; font-size: 11px; font-weight: 600; }"
+            "QPushButton:hover { background: rgba(255,255,255,0.14); color: #ffffff; }"
         )
         self.btn_cfg.clicked.connect(self.open_settings)
         bar.addWidget(self.btn_cfg)
 
         self.btn_lock = QPushButton("Travar")
-        self.btn_lock.setFixedSize(54, 22)
+        self.btn_lock.setFixedSize(58, 24)
         self.btn_lock.setStyleSheet(
-            "QPushButton { background: #1f6feb; color: #fff; border: none; border-radius: 4px; font-size: 11px; font-weight: bold; }"
-            "QPushButton:hover { background: #388bfd; }"
+            "QPushButton { background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #2563eb, stop:1 #3b82f6); color: #ffffff; border: none; border-radius: 7px; font-size: 11px; font-weight: 700; }"
+            "QPushButton:hover { background: #3b82f6; }"
         )
         self.btn_lock.clicked.connect(self.toggle_lock)
         bar.addWidget(self.btn_lock)
@@ -415,9 +475,9 @@ class ChatOverlay(QMainWindow):
         self.osd_label = QLabel(self.container)
         self.osd_label.setAlignment(Qt.AlignCenter)
         self.osd_label.setStyleSheet(
-            "background: rgba(15, 17, 23, 235); color: #ffffff; "
-            "border: 1px solid #388bfd; border-radius: 12px; "
-            "padding: 5px 14px; font-size: 11px; font-weight: bold;"
+            "background: rgba(13, 16, 24, 240); color: #f8fafc; "
+            "border: 1px solid rgba(96, 165, 250, 0.55); border-radius: 14px; "
+            "padding: 6px 16px; font-size: 11.5px; font-weight: 700;"
         )
         self.osd_label.hide()
         self._osd_effect = QGraphicsOpacityEffect(self.osd_label)
