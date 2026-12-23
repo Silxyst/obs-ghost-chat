@@ -4,6 +4,7 @@ import json
 import os
 import sys
 import tempfile
+import threading
 
 from overlay_core import load_config as _preload_config
 
@@ -75,7 +76,14 @@ from overlay_core import (
     set_windows_autostart,
     user32,
 )
-from updater import can_self_update, fetch_latest_release, is_newer, launch_swap_and_restart, stage_update
+from updater import (
+    can_self_update,
+    cleanup_old_backup,
+    fetch_latest_release,
+    is_newer,
+    launch_swap_and_restart,
+    stage_update,
+)
 from settings_ui import SettingsDialog
 from themes import build_injected_css, build_scroll_bottom_js
 
@@ -135,10 +143,11 @@ class _UpdateWorker(QObject):
     done = Signal(object)            # ReleaseInfo or staged path
     error = Signal(str)
 
-    def __init__(self, mode: str, release=None):
+    def __init__(self, mode: str, release=None, cancel_event: threading.Event | None = None):
         super().__init__()
         self.mode = mode  # "check" | "install"
         self.release = release
+        self.cancel_event = cancel_event or threading.Event()
 
     def run(self):
         try:
@@ -148,12 +157,17 @@ class _UpdateWorker(QObject):
                 self.done.emit(rel)
             else:
                 self.status.emit("Baixando atualização...")
-                staged = stage_update(self.release, progress_cb=self.progress.emit)
-                self.status.emit("Instalando...")
+                staged = stage_update(
+                    self.release,
+                    progress_cb=self.progress.emit,
+                    cancel_event=self.cancel_event,
+                )
+                self.status.emit("Preparando instalação...")
                 launch_swap_and_restart(staged)
                 self.done.emit(staged)
         except Exception as e:
-            self.error.emit(str(e))
+            if not self.cancel_event.is_set():
+                self.error.emit(str(e))
 
 
 class UpdateDialog(QDialog):
@@ -163,13 +177,14 @@ class UpdateDialog(QDialog):
         self.release = None
         self._thread = None
         self._worker = None
+        self._cancel_event = threading.Event()
         self.setWindowTitle("Atualização — OBS Ghost Chat")
-        self.setMinimumWidth(460)
+        self.setMinimumWidth(480)
         lay = QVBoxLayout(self)
         self.title = QLabel("Verificando atualizações...")
         self.title.setWordWrap(True)
         self.body = QTextBrowser()
-        self.body.setMaximumHeight(160)
+        self.body.setMaximumHeight(170)
         self.body.setOpenExternalLinks(True)
         self.progress = QProgressBar()
         self.progress.setVisible(False)
@@ -194,8 +209,9 @@ class UpdateDialog(QDialog):
         self._start_worker("check")
 
     def _start_worker(self, mode: str):
+        self._cancel_event = threading.Event()
         self._thread = QThread(self)
-        self._worker = _UpdateWorker(mode, release=self.release)
+        self._worker = _UpdateWorker(mode, release=self.release, cancel_event=self._cancel_event)
         self._worker.moveToThread(self._thread)
         self._thread.started.connect(self._worker.run)
         self._worker.status.connect(self.status.setText)
@@ -205,16 +221,42 @@ class UpdateDialog(QDialog):
         self._worker.done.connect(self._thread.quit)
         self._worker.error.connect(self._thread.quit)
         self._thread.finished.connect(self._worker.deleteLater)
-        self._thread.finished.connect(self._thread.deleteLater)
+        self._thread.finished.connect(self._on_thread_finished)
         self._thread.start()
+
+    def _on_thread_finished(self):
+        if self._thread is not None:
+            self._thread.deleteLater()
+            self._thread = None
+        self._worker = None
+
+    def _stop_worker_safely(self):
+        self._cancel_event.set()
+        if self._thread is not None and self._thread.isRunning():
+            self._thread.quit()
+            self._thread.wait(2500)
+
+    def reject(self):
+        self._stop_worker_safely()
+        super().reject()
+
+    def closeEvent(self, event):
+        self._stop_worker_safely()
+        super().closeEvent(event)
 
     def _on_progress(self, done: int, total: int):
         self.progress.setVisible(True)
         if total > 0:
-            self.progress.setMaximum(total)
-            self.progress.setValue(done)
+            pct = min(1000, int((done / total) * 1000))
+            self.progress.setMaximum(1000)
+            self.progress.setValue(pct)
+            done_mb = done / (1024 * 1024)
+            total_mb = total / (1024 * 1024)
+            self.status.setText(f"Baixando: {done_mb:.1f} MB / {total_mb:.1f} MB ({pct // 10}%)")
         else:
-            self.progress.setMaximum(0)  # busy
+            self.progress.setMaximum(0)
+            done_mb = done / (1024 * 1024)
+            self.status.setText(f"Baixando: {done_mb:.1f} MB...")
 
     def _on_done(self, result):
         if isinstance(result, str):
@@ -1428,6 +1470,8 @@ class ChatOverlay(QMainWindow):
         self._save_geometry()
         for hk_id in (HOTKEY_LOCK_ID, HOTKEY_HIDE_ID, HOTKEY_INTERACT_ID, HOTKEY_SIZE_ID):
             user32.UnregisterHotKey(None, hk_id)
+        if hasattr(self, "tray") and self.tray:
+            self.tray.hide()
         self.web.setPage(None)
         self.web_page.deleteLater()
         self.web2.setPage(None)
@@ -1441,6 +1485,8 @@ def main():
 
         run_login(sys.argv[2], sys.argv[3])
         return
+
+    cleanup_old_backup()
 
     app = QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(False)
@@ -1457,8 +1503,6 @@ def main():
     QLocalServer.removeServer(INSTANCE_SERVER_NAME)
     server = QLocalServer()
     if not server.listen(INSTANCE_SERVER_NAME):
-        # Another process may have won the race after our probe. Do not start
-        # a competing second instance in that case.
         race_probe = QLocalSocket()
         race_probe.connectToServer(INSTANCE_SERVER_NAME)
         if race_probe.waitForConnected(250):
@@ -1467,21 +1511,22 @@ def main():
             race_probe.disconnectFromServer()
             sys.exit(0)
         print(
-            f"Não foi possível iniciar o servidor de instância única: {server.errorString()}",
+            f"[single-instance] aviso: {server.errorString()} (iniciando mesmo assim)",
             file=sys.stderr,
         )
-        sys.exit(1)
+        server = None
 
     overlay = ChatOverlay()
     overlay.show()
 
-    def on_new_connection():
-        conn = server.nextPendingConnection()
-        if conn:
-            conn.close()
-        overlay.reveal_from_second_instance()
+    if server is not None:
+        def on_new_connection():
+            conn = server.nextPendingConnection()
+            if conn:
+                conn.close()
+            overlay.reveal_from_second_instance()
 
-    server.newConnection.connect(on_new_connection)
+        server.newConnection.connect(on_new_connection)
 
     hotkey_filter = HotkeyFilter(
         overlay.toggle_lock,

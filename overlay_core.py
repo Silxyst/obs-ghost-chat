@@ -228,7 +228,7 @@ def detect_obs_twitch_channel() -> str | None:
 
 
 OFFICIAL_RELEASE_URL = "https://github.com/Silxyst/obs-ghost-chat/releases/latest"
-APP_VERSION = "1.3.9"
+APP_VERSION = "1.4.0"
 GITHUB_REPO = "Silxyst/obs-ghost-chat"
 GITHUB_LATEST_API = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
 ALLOWED_URL_SCHEMES = ("https://", "http://")

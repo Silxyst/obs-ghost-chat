@@ -1,70 +1,19 @@
-# Guia de Reparo do Sistema de Update
+# Sistema de Auto-Update (v1.4.0 — Ativo)
 
-## Problemas Atuais
-- **v1.3.7**: O app não consegue fazer update automático
-- **Possível causa**: SHA256 asset ausente ou difícil de processar
-- **Resultado**: Usuários precisam atualizar manualmente
+O sistema de atualização automática em `updater.py` foi reescrito e reativado na **v1.4.0**:
 
-## Estado Atual (v1.3.8)
-- Código foi reescrito para buscar **APENAS o EXE** (sem SHA256)
-- Release v1.3.8 no GitHub: `OBSGhostChat.exe`
-- **SISTEMA DE UPDATE AUTOMÁTICO DESATIVADO**
+## O que foi corrigido
+1. **Troca segura do `.exe` no PyInstaller `--onefile`:** o `apply_update.cmd` agora aguarda **ambos** os processos (`CHILD_PID` + `PARENT_PID` do bootloader) encerrarem e executa até **15 tentativas** no `move /Y` com rollback automático do `.bak` em caso de erro.
+2. **Download resiliente com `requests`:** usa `requests` (SSL via `certifi` dentro do `.exe` empacotado), 3 tentativas automáticas com backoff, barra de progresso em MB/percentual e suporte a cancelamento sem travar o Qt.
+3. **Validação sem quebra por SHA256 ausente:** valida tamanho exato (`Content-Length`) + cabeçalho PE (`MZ`), e só verifica `.sha256` se o asset estiver presente na release.
+4. **Limpeza automática:** `cleanup_old_backup()` remove o `OBSGhostChat.exe.bak` na próxima inicialização.
+5. **Trava de instância única resiliente:** falha de permissão no named pipe (`QLocalServer`) não derruba mais o app silenciosamente.
 
-## Instruções para Outra IA
-
-### Se precisar reparar o sistema de update automático:
-
-1. **Verifique o updater.py**
-   ```python
-   # Linha 78-79: Verifica se EXE está sendo buscado
-   if not version or not exe_url:
-       raise RuntimeError("Release incompleta: não encontrei o arquivo EXE...")
-   
-   # Linha 143-148: Validação do EXE baixado
-   if not _is_valid_windows_exe(exe_path):
-       raise RuntimeError("Download inválido: o arquivo EXE não passou na validação.")
-   ```
-
-2. **Build do EXE**
-   ```bash
-   python -m PyInstaller --noconfirm OBSGhostChat.spec
-   ```
-
-3. **Upload para GitHub**
-   ```bash
-   gh release upload "v1.3.8" dist/OBSGhostChat.exe --clobber
-   ```
-
-### Se precisar reativar o sistema de update:
-1. Verifique se `APP_VERSION` em `overlay_core.py` está correto
-2. Verifique se `version_info.txt` está sincronizado
-3. Recrie o EXE com PyInstaller
-
-### Build Manual
+## Como publicar uma nova versão
 ```bash
-# 1. Atualizar versão em overlay_core.py
-# 2. Atualizar version_info.txt
-# 3. Build
+# 1. Atualizar APP_VERSION em overlay_core.py e version_info.txt
+# 2. Gerar o executável
 python -m PyInstaller --noconfirm OBSGhostChat.spec
-# 4. Tag no GitHub
-git tag -a "v1.3.8" -m "mensagem"
-git push origin "v1.3.8"
-# 5. Upload
-gh release upload "v1.3.8" dist/OBSGhostChat.exe --clobber
+# 3. Criar release no GitHub com OBSGhostChat.exe anexado
+gh release create vX.Y.Z dist/OBSGhostChat.exe --title "OBS Ghost Chat vX.Y.Z" --notes "Notas da release"
 ```
-
-## Arquivos Chave
-
-| Arquivo | Função |
-|---------|--------|
-| `updater.py` | Sistema de update automático (DESATIVADO) |
-| `overlay_core.py` | Contém `APP_VERSION` |
-| `version_info.txt` | Informações de versão do executável |
-| `themes.py` | Definições de temas visuais |
-| `OBSGhostChat.spec` | Configuração do PyInstaller |
-
-## Próxiros Passos (opcional)
-Se quiser tentar um sistema de update mais robusto:
-- Considerar usar `requests` + `hashlib` em vez de `urllib`
-- Implementar verificação de assinatura digital (não apenas hash)
-- Adicionar retry automático em falhas de download

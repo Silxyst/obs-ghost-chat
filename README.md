@@ -75,7 +75,7 @@ As ilustrações deste README usam SVG vetorial. Algumas incluem animações lev
 | ⏳ **Auto-Fade** | Esmaece mensagens antigas automaticamente |
 | 🎮 **Perfis por jogo** | Salva e alterna configurações pelo menu da bandeja do sistema |
 | 🔄 **Reconexão automática** | Tenta reconectar o chat com backoff, trata queda do WebEngine e mantém o CSS ativo |
-| ⬆️ **Atualização manual** | Baixe a versão mais recente em [GitHub Releases](https://github.com/Silxyst/obs-ghost-chat/releases) (sistema automático desativado em v1.3.9) |
+| ⬆️ **Auto-Update** | Verifica novas releases no GitHub, baixa com progresso em MB e substitui o `.exe` automaticamente com rollback seguro |
 | ✨ **Animações sutis** | Fade suave nos avisos e pulso discreto no status durante reconexão |
 | ⚡ **Ajustes de recursos** | Opção para reduzir o uso de GPU e limite de mensagens no DOM |
 | ⌨️ **Atalhos globais** | Bloquear, ocultar e ativar o modo interativo |
@@ -187,16 +187,12 @@ Ou, no Windows, execute:
 start_overlay.bat
 ```
 
-### ⚠️ Sobre Atualização
+### ⬆️ Atualização Automática (v1.4.0+)
 
-O sistema de atualização automática foi **desativado em v1.3.9** devido a problemas de compatibilidade. Para atualizar o OBS Ghost Chat:
+O OBS Ghost Chat verifica novas releases no GitHub automaticamente ao abrir (ou manualmente via **Config → Verificar atualizações...** / bandeja do sistema):
 
-1. **Feche** o OBS Ghost Chat
-2. **Baixe** o `OBSGhostChat.exe` mais recente em [GitHub Releases](https://github.com/Silxyst/obs-ghost-chat/releases)
-3. **Substitua** o arquivo existente pela nova versão
-4. **Reabra** o aplicativo
-
-Para mais detalhes ou se quiser ajudar a reparar o sistema de update, veja `UPDATE_FIX_GUIDE.md`.
+- **No executável (`.exe`):** baixa o novo `OBSGhostChat.exe` com barra de progresso, aguarda o encerramento completo, realiza a troca atômica com backup `.bak` e reinicia automaticamente.
+- **No código-fonte (`.py`):** avisa quando há nova versão e abre a página da release com 1 clique.
 
 ## 🕹️ Primeiros passos
 
