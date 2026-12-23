@@ -731,7 +731,16 @@ def build_injected_css(cfg: dict, interactive: bool = False) -> str:
         .obs-ghost-faded {{
             opacity: 0.12 !important;
         }}
-        ::-webkit-scrollbar {{ display: none !important; }}
+        ::-webkit-scrollbar {{ display: none !important; width: 0 !important; height: 0 !important; }}
+        .simplebar-track,
+        .simplebar-scrollbar,
+        .simplebar-scrollbar::before {{
+            display: none !important;
+            opacity: 0 !important;
+            visibility: hidden !important;
+            width: 0 !important;
+        }}
+        * {{ scrollbar-width: none !important; }}
         {scanlines_css}
         {chrome_rules}
         {badge_rules}

@@ -422,23 +422,20 @@ class ChatOverlay(QMainWindow):
         bar.setSpacing(6)
 
         self.title_lbl = QLabel()
-        self.title_lbl.setStyleSheet("color: #f1f5f9; font-size: 11.5px; font-weight: 700;")
-        # Without this, the long status text forces a ~776 px minimum on the
-        # whole window, defeating compact sizes even when the bar is hidden.
-        self.title_lbl.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        self.title_lbl.setStyleSheet("color: #f1f5f9; font-size: 11.5px; font-weight: 700; background: transparent;")
+        self.title_lbl.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
         self.title_lbl.setMinimumWidth(0)
-        bar.addWidget(self.title_lbl)
+        bar.addWidget(self.title_lbl, 1)
 
-        self.obs_badge = QLabel("● OBS INVISÍVEL")
+        self.obs_badge = QLabel("● OBS")
+        self.obs_badge.setToolTip("Invisível na captura do OBS (WDA_EXCLUDEFROMCAPTURE)")
         self.obs_badge.setStyleSheet(
             "color: #4ade80; background: rgba(34, 197, 94, 0.14); "
             "border: 1px solid rgba(74, 222, 128, 0.32); border-radius: 9px; "
-            "padding: 2px 7px; font-size: 9.5px; font-weight: 700;"
+            "padding: 2px 8px; font-size: 9.5px; font-weight: 700;"
         )
-        self.obs_badge.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
-        self.obs_badge.setMinimumWidth(0)
+        self.obs_badge.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Preferred)
         bar.addWidget(self.obs_badge)
-        bar.addStretch()
 
         self.btn_reload = QPushButton()
         self.btn_reload.setToolTip("Recarregar Chat")
@@ -528,21 +525,22 @@ class ChatOverlay(QMainWindow):
 
         # Bottom resize bar with corner and center handles (visible when unlocked)
         self.bottom_bar = QWidget()
-        self.bottom_bar.setFixedHeight(20)
+        self.bottom_bar.setFixedHeight(26)
         self.bottom_bar.setStyleSheet(
-            "background-color: rgba(15, 17, 23, 215); "
-            "border-bottom-left-radius: 8px; border-bottom-right-radius: 8px;"
+            "background-color: rgba(13, 16, 24, 242); "
+            "border-top: 1px solid rgba(255, 255, 255, 0.08); "
+            "border-bottom-left-radius: 10px; border-bottom-right-radius: 10px;"
         )
         bot = QHBoxLayout(self.bottom_bar)
-        bot.setContentsMargins(4, 0, 4, 0)
-        bot.setSpacing(4)
+        bot.setContentsMargins(10, 2, 8, 2)
+        bot.setSpacing(6)
         
         # Connection/message stats (visible when unlocked)
         self._stats_label = QLabel("● ...")
         self._stats_label.setStyleSheet(
-            "color: #9da7b3; font-size: 9px; background: transparent; border: none;"
+            "color: #94a3b8; font-size: 10px; font-weight: 600; background: transparent; border: none;"
         )
-        self._stats_label.setFixedHeight(16)
+        self._stats_label.setFixedHeight(18)
         self._stats_effect = QGraphicsOpacityEffect(self._stats_label)
         self._stats_label.setGraphicsEffect(self._stats_effect)
         self._stats_effect.setOpacity(1.0)
@@ -557,45 +555,47 @@ class ChatOverlay(QMainWindow):
         bot.addStretch()
         
         # Height resize handle (centered)
-        self._height_handle = QLabel("↑↓")
-        self._height_handle.setFixedSize(28, 16)
+        self._height_handle = QLabel("↕")
+        self._height_handle.setToolTip("Arrastar para ajustar altura")
+        self._height_handle.setFixedSize(26, 18)
         self._height_handle.setAlignment(Qt.AlignCenter)
         self._height_handle.setStyleSheet("""
             QLabel {
-                color: #ffcc00;
-                font-size: 13px;
-                font-weight: bold;
-                background: rgba(0, 0, 0, 0.3);
-                border: 1px solid #555;
-                border-radius: 4px;
+                color: #94a3b8;
+                font-size: 12px;
+                font-weight: 700;
+                background: rgba(255, 255, 255, 0.06);
+                border: 1px solid rgba(255, 255, 255, 0.08);
+                border-radius: 6px;
             }
             QLabel:hover {
-                background: rgba(255, 255, 255, 0.25);
-                border-color: #ffcc00;
+                color: #ffffff;
+                background: rgba(59, 130, 246, 0.25);
+                border-color: rgba(96, 165, 250, 0.55);
             }
         """)
         self._height_handle.setCursor(Qt.SizeVerCursor)
         self._height_handle.installEventFilter(self)
         bot.addWidget(self._height_handle)
         
-        bot.addStretch()
-        
-        # Right corner handle — resize width (→)
-        self._width_right_handle = QLabel("→")
-        self._width_right_handle.setFixedSize(20, 16)
+        # Right corner handle — resize width (↔)
+        self._width_right_handle = QLabel("↔")
+        self._width_right_handle.setToolTip("Arrastar para ajustar largura")
+        self._width_right_handle.setFixedSize(26, 18)
         self._width_right_handle.setAlignment(Qt.AlignCenter)
         self._width_right_handle.setStyleSheet("""
             QLabel {
-                color: #ffcc00;
-                font-size: 11px;
-                font-weight: bold;
-                background: rgba(0, 0, 0, 0.3);
-                border: 1px solid #555;
-                border-radius: 4px;
+                color: #94a3b8;
+                font-size: 12px;
+                font-weight: 700;
+                background: rgba(255, 255, 255, 0.06);
+                border: 1px solid rgba(255, 255, 255, 0.08);
+                border-radius: 6px;
             }
             QLabel:hover {
-                background: rgba(255, 255, 255, 0.25);
-                border-color: #ffcc00;
+                color: #ffffff;
+                background: rgba(59, 130, 246, 0.25);
+                border-color: rgba(96, 165, 250, 0.55);
             }
         """)
         self._width_right_handle.setCursor(Qt.SizeHorCursor)
