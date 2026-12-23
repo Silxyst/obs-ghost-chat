@@ -111,6 +111,10 @@ DEFAULT_CONFIG = {
     "msg_padding": 6,
     "author_weight": "600",
     "timestamp_opacity": 0.6,
+    "msg_animation": "slide",
+    "theme_fx": True,
+    "wallpaper_path": "",
+    "wallpaper_opacity": 35,
     # scanlines and glow: not in defaults - theme controls them
     "hide_chrome": True,
     "hide_badges": False,
@@ -228,7 +232,7 @@ def detect_obs_twitch_channel() -> str | None:
 
 
 OFFICIAL_RELEASE_URL = "https://github.com/Silxyst/obs-ghost-chat/releases/latest"
-APP_VERSION = "1.4.0"
+APP_VERSION = "1.5.0"
 GITHUB_REPO = "Silxyst/obs-ghost-chat"
 GITHUB_LATEST_API = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
 ALLOWED_URL_SCHEMES = ("https://", "http://")

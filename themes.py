@@ -5,6 +5,12 @@ import math
 import re
 
 from overlay_core import DEFAULT_CONFIG
+from theme_fx import (
+    encode_wallpaper_data_uri,
+    get_builtin_wallpaper_uri,
+    get_exclusive_theme_fx,
+    get_message_animation_css,
+)
 
 _HEX_COLOR_RE = re.compile(r"#[0-9a-fA-F]{3}(?:[0-9a-fA-F]{3})?")
 
@@ -452,44 +458,104 @@ THEMES = {
         "glow": False,
     },
     "Dead by Daylight": {
-        "description": "Tema horror/survival: vermelho sangue, névoa escura e brilho tenso",
-        "bg_color": "#0a0000",
-        "bg_alpha": 88,
-        "border_color": "#b30000",
-        "border_alpha": 75,
+        "description": "Exclusivo Horror: garras da Entidade nos cantos, marcas 5-tally e pulso carmesim",
+        "bg_color": "#090002",
+        "bg_alpha": 86,
+        "border_color": "#dc2626",
+        "border_alpha": 80,
         "border_width": 2,
-        "border_radius": 6,
+        "border_radius": 8,
         "line_spacing": 5,
         "font_weight": "500",
-        "font_family": "'Cinzel', 'Orbitron', 'Montserrat', serif",
+        "font_family": "'Cinzel', 'Segoe UI', serif",
         "msg_padding": 8,
         "author_weight": "700",
         "timestamp_opacity": 0.65,
-        "text_color": "#f2dede",
+        "text_color": "#f5e1e1",
         "author_color": "#ff3b3b",
-        "mention_color": "#ff1a1a",
-        "scanlines": True,
+        "mention_color": "#ef4444",
+        "scanlines": False,
         "glow": True,
     },
     "Kuromi": {
-        "description": "Kawaii cute: rosa pastel, preto, estilo Moritoki Hello Kitty",
-        "bg_color": "#1a001a",
-        "bg_alpha": 70,
+        "description": "Exclusivo Gótico Kawaii: caveirinha Kuromi, renda rosa/preto e papel de parede",
+        "bg_color": "#130519",
+        "bg_alpha": 78,
         "border_color": "#ff69b4",
-        "border_alpha": 55,
+        "border_alpha": 75,
         "border_width": 2,
-        "border_radius": 24,
+        "border_radius": 20,
         "line_spacing": 6,
-        "font_weight": "400",
-        "font_family": "'Comic Sans MS', 'Poppins', system-ui, sans-serif",
-        "msg_padding": 10,
-        "author_weight": "600",
+        "font_weight": "500",
+        "font_family": "'Quicksand', 'Poppins', 'Segoe UI', sans-serif",
+        "msg_padding": 9,
+        "author_weight": "700",
         "timestamp_opacity": 0.7,
-        "text_color": "#ffc0cb",
-        "author_color": "#ff1493",
-        "mention_color": "#ff6b6b",
+        "text_color": "#ffe4f2",
+        "author_color": "#ff5cad",
+        "mention_color": "#c084fc",
         "scanlines": False,
         "glow": True,
+    },
+    "Aurora Glass": {
+        "description": "Vidro escuro moderno com barra aurora animada no topo",
+        "bg_color": "#0a0f1c",
+        "bg_alpha": 64,
+        "border_color": "#38bdf8",
+        "border_alpha": 35,
+        "border_width": 1,
+        "border_radius": 14,
+        "line_spacing": 5,
+        "font_weight": "500",
+        "font_family": "'Inter', 'Segoe UI', system-ui, sans-serif",
+        "msg_padding": 7,
+        "author_weight": "700",
+        "timestamp_opacity": 0.6,
+        "text_color": "#e2e8f0",
+        "author_color": "#38bdf8",
+        "mention_color": "#a855f7",
+        "scanlines": False,
+        "glow": False,
+    },
+    "Valorant HUD": {
+        "description": "Mira tática esports: cantos angulados vermelhos e leitura instantânea",
+        "bg_color": "#0b111a",
+        "bg_alpha": 72,
+        "border_color": "#ff4655",
+        "border_alpha": 45,
+        "border_width": 1,
+        "border_radius": 4,
+        "line_spacing": 4,
+        "font_weight": "600",
+        "font_family": "'Rajdhani', 'Segoe UI', sans-serif",
+        "msg_padding": 6,
+        "author_weight": "700",
+        "timestamp_opacity": 0.55,
+        "text_color": "#ece8e1",
+        "author_color": "#ff4655",
+        "mention_color": "#22d3ee",
+        "scanlines": False,
+        "glow": False,
+    },
+    "Sakura Drift": {
+        "description": "Pétalas de cerejeira suaves sobre vidro noturno com brilho rosado",
+        "bg_color": "#160b14",
+        "bg_alpha": 66,
+        "border_color": "#f9a8d4",
+        "border_alpha": 45,
+        "border_width": 1,
+        "border_radius": 16,
+        "line_spacing": 5,
+        "font_weight": "500",
+        "font_family": "'Poppins', 'Segoe UI', sans-serif",
+        "msg_padding": 7,
+        "author_weight": "600",
+        "timestamp_opacity": 0.6,
+        "text_color": "#fdf2f8",
+        "author_color": "#f472b6",
+        "mention_color": "#fbbf24",
+        "scanlines": False,
+        "glow": False,
     },
 }
 
@@ -686,6 +752,42 @@ def build_injected_css(cfg: dict, interactive: bool = False) -> str:
         }
         """
 
+    # Message entrance animation + exclusive theme borders/ornaments + wallpaper
+    anim_css = get_message_animation_css(cfg.get("msg_animation", "slide"))
+    fx_enabled = bool(cfg.get("theme_fx", True))
+    fx_css, fx_html = get_exclusive_theme_fx(theme_name, enabled=fx_enabled)
+
+    wp_path = (cfg.get("wallpaper_path") or "").strip()
+    wp_alpha = max(0, min(100, safe_int(cfg.get("wallpaper_opacity", 35), 35))) / 100.0
+    wp_uri = encode_wallpaper_data_uri(wp_path) if wp_path else ""
+    wp_size = "cover"
+    wp_repeat = "no-repeat"
+    if not wp_uri and fx_enabled:
+        wp_uri, wp_size = get_builtin_wallpaper_uri(theme_name)
+        wp_repeat = "repeat"
+        wp_alpha = min(1.0, max(0.35, wp_alpha + 0.35))
+
+    wallpaper_css = ""
+    if wp_uri:
+        wallpaper_css = f"""
+        #obs-ghost-wallpaper {{
+            position: fixed !important;
+            inset: 0 !important;
+            pointer-events: none !important;
+            z-index: 0 !important;
+            border-radius: {radius_px}px !important;
+            background-image: url("{wp_uri}") !important;
+            background-size: {wp_size} !important;
+            background-position: center center !important;
+            background-repeat: {wp_repeat} !important;
+            opacity: {wp_alpha:.2f} !important;
+        }}
+        #root, .stream-chat, yt-live-chat-renderer {{
+            position: relative !important;
+            z-index: 1 !important;
+        }}
+        """
+
     css = f"""
         html, body {{
             background: {bg_css} !important;
@@ -747,9 +849,14 @@ def build_injected_css(cfg: dict, interactive: bool = False) -> str:
         {ts_rules}
         {rewards_rules}
         {text_effect_css}
+        {anim_css}
+        {wallpaper_css}
+        {fx_css}
     """
 
     css_json = json.dumps(css)
+    fx_html_json = json.dumps(fx_html)
+    has_wp_flag = "true" if wp_uri else "false"
     channel_json = json.dumps(channel)
     ignored_json = json.dumps(ignored_list if hide_bots else [])
     hl_flag = "true" if (highlight_mentions and channel) else "false"
@@ -763,6 +870,8 @@ def build_injected_css(cfg: dict, interactive: bool = False) -> str:
     (function() {{
         const STYLE_ID = 'obs-ghost-chat-css';
         const CSS_TEXT = {css_json};
+        const FX_HTML = {fx_html_json};
+        const HAS_WP = {has_wp_flag};
         const CHANNEL = {channel_json};
         const IGNORED = new Set({ignored_json});
         const HIGHLIGHT = {hl_flag};
@@ -779,6 +888,8 @@ def build_injected_css(cfg: dict, interactive: bool = False) -> str:
         // the latest injected config (live preview / settings changes).
         window.__obsGhostCfg = {{
             CSS: CSS_TEXT,
+            FX_HTML: FX_HTML,
+            HAS_WP: HAS_WP,
             CHANNEL: CHANNEL,
             IGNORED: IGNORED,
             HIGHLIGHT: HIGHLIGHT,
@@ -929,7 +1040,39 @@ def build_injected_css(cfg: dict, interactive: bool = False) -> str:
             }}
         }}
 
+        function ensureThemeLayers() {{
+            const cfg = window.__obsGhostCfg;
+            const body = document.body;
+            if (!body) return;
+            const hasWp = cfg ? cfg.HAS_WP : HAS_WP;
+            let wp = document.getElementById('obs-ghost-wallpaper');
+            if (hasWp) {{
+                if (!wp) {{
+                    wp = document.createElement('div');
+                    wp.id = 'obs-ghost-wallpaper';
+                    body.insertBefore(wp, body.firstChild);
+                }}
+            }} else if (wp) {{
+                wp.remove();
+            }}
+            const fxHtml = cfg ? cfg.FX_HTML : FX_HTML;
+            let fx = document.getElementById('obs-ghost-theme-fx');
+            if (fxHtml !== undefined && (fxHtml.length > 0 || (cfg && cfg.CSS && cfg.CSS.includes('#obs-ghost-theme-fx')))) {{
+                if (!fx) {{
+                    fx = document.createElement('div');
+                    fx.id = 'obs-ghost-theme-fx';
+                    body.appendChild(fx);
+                }}
+                if (fx.innerHTML !== fxHtml) {{
+                    fx.innerHTML = fxHtml;
+                }}
+            }} else if (fx) {{
+                fx.remove();
+            }}
+        }}
+
         ensureStyle();
+        ensureThemeLayers();
         processMessages(document);
         hideRewards();
 
@@ -939,6 +1082,7 @@ def build_injected_css(cfg: dict, interactive: bool = False) -> str:
         if (!window.__obsGhostObserver) {{
             const observer = new MutationObserver((mutations) => {{
                 ensureStyle();
+                ensureThemeLayers();
                 hideRewards();
                 for (const m of mutations) {{
                     for (const node of m.addedNodes) {{

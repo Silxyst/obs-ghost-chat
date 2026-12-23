@@ -606,7 +606,40 @@ class SettingsDialog(QDialog):
         self.glow_cb.stateChanged.connect(self._emit_live_preview)
         form.addRow(self.glow_cb)
 
+        self.theme_fx_cb = QCheckBox("Efeitos Exclusivos do Tema (bordas Kuromi, DbD, Aurora, Valorant)")
+        self.theme_fx_cb.stateChanged.connect(self._emit_live_preview)
+        form.addRow(self.theme_fx_cb)
+
+        self.msg_anim_cb = QComboBox()
+        self.msg_anim_cb.addItem("Slide suave (Padrão)", "slide")
+        self.msg_anim_cb.addItem("Pop elástico", "pop")
+        self.msg_anim_cb.addItem("Fade cinematográfico", "fade")
+        self.msg_anim_cb.addItem("Sem animação", "none")
+        self.msg_anim_cb.currentIndexChanged.connect(self._emit_live_preview)
+        form.addRow("Animação das Mensagens:", self.msg_anim_cb)
+
         layout.addWidget(grp)
+
+        grp_wp = QGroupBox("Papel de Parede Personalizado do Chat")
+        wp_form = QFormLayout(grp_wp)
+
+        wp_row = QHBoxLayout()
+        self.wallpaper_input = QLineEdit()
+        self.wallpaper_input.setReadOnly(True)
+        self.wallpaper_input.setPlaceholderText("Usando fundo padrão do tema (ou escolha PNG/JPG/GIF)")
+        btn_wp_pick = QPushButton("Escolher...")
+        btn_wp_pick.clicked.connect(self._pick_wallpaper)
+        btn_wp_clear = QPushButton("Limpar")
+        btn_wp_clear.clicked.connect(self._clear_wallpaper)
+        wp_row.addWidget(self.wallpaper_input, 1)
+        wp_row.addWidget(btn_wp_pick)
+        wp_row.addWidget(btn_wp_clear)
+        wp_form.addRow("Imagem:", wp_row)
+
+        self.wp_opacity_slider, _, wpo_row = self._make_slider(5, 100, "%")
+        wp_form.addRow("Opacidade do Papel de Parede:", wpo_row)
+
+        layout.addWidget(grp_wp)
         layout.addStretch()
         return tab
 
@@ -875,6 +908,12 @@ class SettingsDialog(QDialog):
         # Effects
         self.scanlines_cb.setChecked(c.get("scanlines", False))
         self.glow_cb.setChecked(c.get("glow", False))
+        self.theme_fx_cb.setChecked(c.get("theme_fx", True))
+        anim_idx = self.msg_anim_cb.findData(c.get("msg_animation", "slide"))
+        if anim_idx >= 0:
+            self.msg_anim_cb.setCurrentIndex(anim_idx)
+        self.wallpaper_input.setText(c.get("wallpaper_path", ""))
+        self.wp_opacity_slider.setValue(int(c.get("wallpaper_opacity", 35)))
 
         self.hide_chrome_cb.setChecked(c.get("hide_chrome", True))
         self.hide_badges_cb.setChecked(c.get("hide_badges", False))
@@ -1018,6 +1057,21 @@ class SettingsDialog(QDialog):
         self.dual_channel_input.setVisible(not is_custom)
         self.lbl_dual_custom.setVisible(is_custom)
         self.dual_custom_input.setVisible(is_custom)
+
+    def _pick_wallpaper(self):
+        path, _ = QFileDialog.getOpenFileName(
+            self,
+            "Escolher Papel de Parede do Chat",
+            "",
+            "Imagens (*.png *.jpg *.jpeg *.webp *.gif)",
+        )
+        if path:
+            self.wallpaper_input.setText(path)
+            self._emit_live_preview()
+
+    def _clear_wallpaper(self):
+        self.wallpaper_input.clear()
+        self._emit_live_preview()
 
     def _detect_obs(self):
         ch = detect_obs_twitch_channel()
@@ -1212,6 +1266,10 @@ class SettingsDialog(QDialog):
         self.cfg["timestamp_opacity"] = self.timestamp_opacity_slider.value() / 100.0
         self.cfg["scanlines"] = self.scanlines_cb.isChecked()
         self.cfg["glow"] = self.glow_cb.isChecked()
+        self.cfg["theme_fx"] = self.theme_fx_cb.isChecked()
+        self.cfg["msg_animation"] = self.msg_anim_cb.currentData() or "slide"
+        self.cfg["wallpaper_path"] = self.wallpaper_input.text().strip()
+        self.cfg["wallpaper_opacity"] = self.wp_opacity_slider.value()
         self.cfg["hide_chrome"] = self.hide_chrome_cb.isChecked()
         self.cfg["hide_badges"] = self.hide_badges_cb.isChecked()
         self.cfg["hide_timestamps"] = self.hide_ts_cb.isChecked()
