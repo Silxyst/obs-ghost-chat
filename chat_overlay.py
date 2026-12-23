@@ -1017,7 +1017,7 @@ class ChatOverlay(QMainWindow):
 
         hk_lock = self.cfg.get("hotkey_lock", "F8")
         hk_hide = self.cfg.get("hotkey_hide", "F9")
-        ch = self.cfg.get("channel", "sil_xyst")
+        ch = (self.cfg.get("channel") or "").strip() or "OBS Ghost Chat"
         dual_on = self.cfg.get("dual_enabled", False)
         ch2 = self.cfg.get("dual_channel", "").strip()
         title_ch = f"{ch} + {ch2}" if (dual_on and ch2) else ch

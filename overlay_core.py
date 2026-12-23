@@ -82,7 +82,7 @@ def resource_path(relative_path: str) -> str:
 
 DEFAULT_CONFIG = {
     "platform": "Twitch",
-    "channel": "sil_xyst",
+    "channel": "",
     "custom_url": "",
     "dual_enabled": False,
     "dual_layout": "vertical",
@@ -232,7 +232,7 @@ def detect_obs_twitch_channel() -> str | None:
 
 
 OFFICIAL_RELEASE_URL = "https://github.com/Silxyst/obs-ghost-chat/releases/latest"
-APP_VERSION = "1.5.0"
+APP_VERSION = "1.5.1"
 GITHUB_REPO = "Silxyst/obs-ghost-chat"
 GITHUB_LATEST_API = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
 ALLOWED_URL_SCHEMES = ("https://", "http://")
